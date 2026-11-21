@@ -7,12 +7,49 @@ import { money } from "@/lib/engine/format";
 import { BidRecord, OUTCOME_LABELS } from "@/lib/types";
 import CounterPanel from "./CounterPanel";
 
-export default function BidTable({ bids, showPlayer = true, cur = "£" }: { bids: BidRecord[]; showPlayer?: boolean; cur?: string }) {
+export default function BidTable({
+  bids: all,
+  showPlayer = true,
+  cur = "£",
+  testFilter = false,
+}: {
+  bids: BidRecord[];
+  showPlayer?: boolean;
+  cur?: string;
+  /** Show the real / test / everything switch. */
+  testFilter?: boolean;
+}) {
   const router = useRouter();
   const [counterFor, setCounterFor] = useState<number | null>(null);
+  const [scope, setScope] = useState<"real" | "test" | "all">("real");
   const cols = showPlayer ? 13 : 12;
-  if (!bids.length) return <p className="muted">No bids logged yet.</p>;
+  const testCount = all.filter((b) => b.test).length;
+  const bids = !testFilter || scope === "all" ? all : all.filter((b) => (scope === "test" ? b.test : !b.test));
+
+  async function toggleTest(b: BidRecord) {
+    const r = await fetch(`/api/bids/${b.id}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ test: !b.test }),
+    });
+    if (!r.ok) return alert((await r.json()).error);
+    router.refresh();
+  }
+
+  if (!all.length) return <p className="muted">No bids logged yet.</p>;
   return (
+    <>
+    {testFilter && testCount > 0 && (
+      <div className="row" style={{ marginBottom: 8 }}>
+        {(["real", "test", "all"] as const).map((s) => (
+          <button key={s} className={`small ${scope === s ? "primary" : ""}`} onClick={() => setScope(s)}>
+            {s === "real" ? `Real bids (${all.length - testCount})` : s === "test" ? `DOF test (${testCount})` : `All (${all.length})`}
+          </button>
+        ))}
+      </div>
+    )}
+    {!bids.length && <p className="muted">Nothing in this view.</p>}
+    {bids.length > 0 && (
     <table>
       <thead>
         <tr>
@@ -38,7 +75,16 @@ export default function BidTable({ bids, showPlayer = true, cur = "£" }: { bids
             <td className="small muted">{b.created_at.slice(0, 16)}</td>
             {showPlayer && <td>{b.player_id ? <Link href={`/players/${b.player_id}`}>{b.player_name}</Link> : b.player_name}</td>}
             <td>{b.league}</td>
-            <td>{b.tier}</td>
+            <td>
+              {b.tier}
+              <button
+                className={`pill ${b.test ? "test" : ""} pill-btn`}
+                title={b.test ? "Part of the DOF test. Click to move it back to the real log." : "Click to mark as part of the DOF test."}
+                onClick={() => toggleTest(b)}
+              >
+                {b.test ? "Test" : "+ test"}
+              </button>
+            </td>
             <td className="num">{money(b.upfront, cur)}</td>
             <td className="num">{money(b.instalments, cur)}</td>
             <td className="num">{money(b.addons, cur)}</td>
@@ -105,5 +151,7 @@ export default function BidTable({ bids, showPlayer = true, cur = "£" }: { bids
         ))}
       </tbody>
     </table>
+    )}
+    </>
   );
 }

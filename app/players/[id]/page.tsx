@@ -10,7 +10,7 @@ export default async function PlayerPage({ params }: { params: Promise<{ id: str
   const { id } = await params;
   const p = getPlayer(Number(id));
   if (!p) notFound();
-  const bids = listBids(p.id);
+  const bids = listBids(p.id, "all");
   return (
     <>
       <div className="row" style={{ marginBottom: 16 }}>

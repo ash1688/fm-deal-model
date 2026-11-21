@@ -11,7 +11,7 @@ export async function GET() {
 
 /**
  * Body: { playerId?, player, tier: "opening"|"target"|"max"|"custom", outcome, counterAmount?, notes?,
- *         offer?: DealOffer, custom?: { upfront, instalments, addons, sellOnPct } }
+ *         offer?: DealOffer, custom?: { upfront, instalments, addons, sellOnPct }, test?: boolean }
  */
 export async function POST(req: Request) {
   try {
@@ -20,7 +20,9 @@ export async function POST(req: Request) {
     if (!BID_OUTCOMES.includes(outcome)) throw new Error(`Outcome must be one of: ${BID_OUTCOMES.join(", ")}`);
     const player = normalisePlayer(b.player || {});
     const a = getAssumptions();
-    const ev = evaluate(player, { includePadder: false, includePerApp: false, maxThresholds: false });
+    const test = b.test === true || b.test === "true";
+    // A test bid is priced against the test's own calibration, like the DOF test page does.
+    const ev = evaluate(player, { includePadder: false, includePerApp: false, maxThresholds: false }, test ? "test" : "real");
 
     let offer: DealOffer | null = b.offer ?? null;
     let upfront: number, instalments: number, addons: number, sellOn: number, perceived: number;
@@ -56,6 +58,7 @@ export async function POST(req: Request) {
       notes: String(b.notes || ""),
       tier: String(b.tier || (offer ? offer.tier : "custom")),
       snapshot: JSON.stringify(snapshot),
+      test,
     });
     return ok({ id });
   } catch (e) {

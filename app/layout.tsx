@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import SaveSwitcher from "@/components/SaveSwitcher";
+import EvaluateLink from "@/components/EvaluateLink";
 import { getActiveSave, saveInfo, SAVES } from "@/lib/saves";
 import "./globals.css";
 
@@ -23,7 +24,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <span className={`mode mode-${getActiveSave()}`} title="Which FM save the app is working in">
             {saveInfo(getActiveSave()).label}
           </span>
-          <Link href="/">Evaluate</Link>
+          <EvaluateLink />
           <Link href="/players">Players</Link>
           <Link href="/import">Shortlist import</Link>
           <Link href="/bids">Bid log</Link>

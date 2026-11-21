@@ -27,6 +27,11 @@ export default function DofTestPage() {
           then accept it in FM). Reload, send the model&apos;s offer, record that too. One bid each, counters accepted as they stand. The
           numbers compare what each side actually paid on the deals that closed.
         </p>
+        <p className="muted small" style={{ margin: "8px 0 0" }}>
+          The test is sealed off from the real bid log. Offers here are calibrated from the test&apos;s own bids only, so nothing bid before
+          the test counts, and each model bid you record is logged in the <Link href="/bids">bid log</Link> as a test bid that never tunes
+          the real save.
+        </p>
       </div>
       <TrialBoard players={players} trials={trials} cur={getAssumptions().currency} summaries={summaries} />
     </>

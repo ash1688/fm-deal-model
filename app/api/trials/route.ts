@@ -21,7 +21,8 @@ export async function POST(req: Request) {
     const player = getPlayer(Number(b.playerId));
     if (!player) throw new Error("Pick a saved player first.");
     // Same options as the Evaluate page's defaults, so the frozen bid is the one you would have sent.
-    const ev = evaluate(player.data, { includePadder: false, includePerApp: true, maxThresholds: true });
+    // Calibrated from the test's own bids only: nothing bid before the test counts.
+    const ev = evaluate(player.data, { includePadder: false, includePerApp: true, maxThresholds: true }, "test");
     const target = ev.deal.offers.find((o) => o.tier === "target") ?? ev.deal.offers[1];
     const snapshot: BidSnapshot = { player: player.data, valuation: ev.valuation, offer: target, assumptions: getAssumptions() };
     const id = addTrial({ player_id: player.id, player_name: player.name, league: player.league, model_snapshot: JSON.stringify(snapshot) });

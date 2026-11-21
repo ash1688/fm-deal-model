@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DOF test players</title>
+<style>
+  :root {
+    --bg: #15162c; --bg-top: #2e026d; --panel: #221a45; --panel-2: #2c2257; --line: #43367a;
+    --text: #ece8f7; --muted: #a79fcb; --accent: #bb33ff; --accent-2: #cc66ff; --warn: #e5a83b; --good: #3fbf7f;
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; color: var(--text); background: var(--bg); }
+  body { min-height: 100vh; background: linear-gradient(to bottom, var(--bg-top), var(--bg)) fixed; padding: 28px 32px 40px; }
+  header { display: flex; align-items: baseline; gap: 16px; margin-bottom: 20px; flex-wrap: wrap; }
+  h1 { margin: 0; font-size: 30px; letter-spacing: 0.01em; }
+  h1 span { color: var(--accent); }
+  header p { margin: 0; color: var(--muted); font-size: 15px; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+  @media (max-width: 1100px) { .cols { grid-template-columns: 1fr; } }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px 14px; }
+  section h2 { margin: 0 0 4px; font-size: 24px; display: flex; align-items: center; gap: 10px; }
+  .badge { font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--accent); color: var(--accent); }
+  .badge.mens { border-color: var(--warn); color: var(--warn); }
+  section .sub { color: var(--muted); font-size: 14px; margin: 0 0 12px; }
+  ol { list-style: none; margin: 0; padding: 0; counter-reset: p; }
+  li { display: grid; grid-template-columns: 34px 1fr auto; gap: 4px 12px; align-items: baseline; padding: 9px 6px; border-top: 1px solid var(--line); counter-increment: p; }
+  li::before { content: counter(p); color: var(--accent-2); font-weight: 700; font-size: 18px; font-variant-numeric: tabular-nums; grid-row: span 2; align-self: start; }
+  li .name { font-size: 19px; font-weight: 600; }
+  li .fee { font-size: 17px; font-weight: 600; color: var(--good); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  li .meta { grid-column: 2 / 4; color: var(--muted); font-size: 14px; }
+  li .meta b { color: var(--text); font-weight: 500; }
+  .reserves { margin-top: 14px; padding-top: 10px; border-top: 2px dashed var(--line); }
+  .reserves h3 { margin: 0 0 4px; font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+  .reserves ol { counter-reset: p; }
+  .reserves li::before { content: "R" counter(p); font-size: 14px; }
+  .reserves li .name { font-size: 16px; }
+  footer { margin-top: 18px; color: var(--muted); font-size: 13px; }
+
+  /* shortlist ticks */
+  h2 .count { margin-left: auto; font-size: 16px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
+  h2 .count.full { color: var(--good); }
+  .tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 10px; font-size: 14px; }
+  .tools .missing { color: var(--warn); }
+  .tools .missing.none { color: var(--good); }
+  .tools button { margin-left: auto; font: inherit; font-size: 12px; color: var(--muted); background: transparent; border: 1px solid var(--line); border-radius: 6px; padding: 3px 9px; cursor: pointer; }
+  .tools button:hover { color: var(--text); border-color: var(--accent); }
+  .tick { display: inline-flex; vertical-align: -3px; margin-right: 10px; cursor: pointer; }
+  .tick input { width: 22px; height: 22px; margin: 0; accent-color: var(--good); cursor: pointer; }
+  li.in { background: rgba(63, 191, 127, 0.07); }
+  section > ol > li:not(.in) .name::after { content: "not in shortlist"; margin-left: 12px; font-size: 11px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--warn); border: 1px solid var(--warn); border-radius: 999px; padding: 2px 8px; vertical-align: 2px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>DOF <span>vs</span> Deal Maker · the twenty</h1>
+  <p>2026/27 database · nobody who moved in 2026 · one bid each, counters accepted · the DOF's suggestion against the model's target</p>
+</header>
+
+<div class="cols">
+  <section>
+    <h2>Liverpool <span class="badge mens">Men's Game</span></h2>
+    <p class="sub">Premier League champions. Targets a club like that would bid for, from clubs that would negotiate.</p>
+    <ol>
+      <li><span class="name">Adam Wharton</span><span class="fee">£55–70M</span><span class="meta"><b>Crystal Palace</b> · DM/CM · 22 · contract 2029 · key player</span></li>
+      <li><span class="name">Takefusa Kubo</span><span class="fee">£40–50M</span><span class="meta"><b>Real Sociedad</b> · RW · 25 · contract 2029 · key player</span></li>
+      <li><span class="name">Kaoru Mitoma</span><span class="fee">£30–40M</span><span class="meta"><b>Brighton</b> · LW · 29 · contract 2027 · key player, final year</span></li>
+      <li><span class="name">Manu Koné</span><span class="fee">£40–50M</span><span class="meta"><b>Roma</b> · CM · 25 · contract 2029 · first team, listed in May</span></li>
+      <li><span class="name">Lamine Camara</span><span class="fee">£35–45M</span><span class="meta"><b>Monaco</b> · CM · 22 · contract 2029 · first team, unsettled</span></li>
+      <li><span class="name">Evan Ndicka</span><span class="fee">£30–40M</span><span class="meta"><b>Roma</b> · CB · 26 · contract 2028 · first team</span></li>
+      <li><span class="name">Fikayo Tomori</span><span class="fee">£15–25M</span><span class="meta"><b>AC Milan</b> · CB · 28 · contract 2027 · rotation, homegrown</span></li>
+      <li><span class="name">Tyrick Mitchell</span><span class="fee">£18–25M</span><span class="meta"><b>Crystal Palace</b> · LB · 26 · contract 2027 · first team, final year</span></li>
+      <li><span class="name">Givairo Read</span><span class="fee">£20–25M</span><span class="meta"><b>Feyenoord</b> · RB · 20 · contract 2029 · hot prospect</span></li>
+      <li><span class="name">Kim Min-jae</span><span class="fee">£30–40M</span><span class="meta"><b>Bayern Munich</b> · CB · 29 · contract 2028 · rotation</span></li>
+    </ol>
+    <div class="reserves">
+      <h3>Reserves</h3>
+      <ol>
+        <li><span class="name">Andrea Cambiaso</span><span class="fee">£30–40M</span><span class="meta"><b>Juventus</b> · LB/RB · 26 · contract 2029</span></li>
+        <li><span class="name">Evanilson</span><span class="fee">£35–45M</span><span class="meta"><b>Bournemouth</b> · ST · 26 · contract 2029</span></li>
+        <li><span class="name">Andreas Schjelderup</span><span class="fee">£15–25M</span><span class="meta"><b>Benfica</b> · LW/AM · 22 · contract 2028</span></li>
+        <li><span class="name">Roony Bardghji</span><span class="fee">£10–20M</span><span class="meta"><b>Barcelona</b> · RW · 20 · contract 2029 · fringe, your pick</span></li>
+        <li><span class="name">Shaqueel van Persie</span><span class="fee">£3–8M</span><span class="meta"><b>Feyenoord</b> · ST · 19 · youngster, your pick</span></li>
+      </ol>
+    </div>
+  </section>
+
+  <section>
+    <h2>Liverpool Women <span class="badge">Women's Game</span></h2>
+    <p class="sub">Mid-table WSL budget. Good players at selling clubs, not national-team stars.</p>
+    <ol>
+      <li><span class="name">Celin Bizet</span><span class="fee">£40–80K</span><span class="meta"><b>Manchester United</b> · FW/W · 25 · contract 2027 · rotation, final year</span></li>
+      <li><span class="name">Anna Patten</span><span class="fee">£60–100K</span><span class="meta"><b>Aston Villa</b> · CB · 27 · contract 2028 · key player</span></li>
+      <li><span class="name">Amanda Nildén</span><span class="fee">£40–80K</span><span class="meta"><b>Tottenham</b> · LB · 27 · contract 2027 · first team</span></li>
+      <li><span class="name">Kinga Szemik</span><span class="fee">£30–60K</span><span class="meta"><b>West Ham</b> · GK · 29 · contract 2027 · first choice</span></li>
+      <li><span class="name">Lucia Kendall</span><span class="fee">£30–60K</span><span class="meta"><b>Aston Villa</b> · CM · 22 · contract 2027/28 · rotation, youngster</span></li>
+      <li><span class="name">Haley Bugeja</span><span class="fee">£200–350K</span><span class="meta"><b>Inter</b> · FW · 22 · contract 2029 · first team, top of range</span></li>
+      <li><span class="name">Emma Severini</span><span class="fee">£120–200K</span><span class="meta"><b>Fiorentina</b> · CM · 23 · contract 2028 · key player</span></li>
+      <li><span class="name">Lauren Leal</span><span class="fee">£80–150K</span><span class="meta"><b>Atlético Madrid</b> · RB · 22 · contract 2027 · first team</span></li>
+      <li><span class="name">Vanessa Fudalla</span><span class="fee">£60–100K</span><span class="meta"><b>Bayer Leverkusen</b> · FW · 24 · contract 2027 · first team</span></li>
+      <li><span class="name">Lily Crosthwaite</span><span class="fee">£50–100K</span><span class="meta"><b>Birmingham City</b> · FW/W · 22 · contract 2028 · first team, youngster</span></li>
+    </ol>
+    <div class="reserves">
+      <h3>Reserves</h3>
+      <ol>
+        <li><span class="name">Isobel Goodwin</span><span class="fee">£80–150K</span><span class="meta"><b>London City Lionesses</b> · ST · 23 · contract 2028</span></li>
+      </ol>
+    </div>
+  </section>
+</div>
+
+<footer>Fees are rough real-world ranges, not the model's prices. Anyone the DOF won't suggest an offer for is swapped for a reserve. Tick a player once they are on the FM shortlist.</footer>
+
+<script>
+(function () {
+  var KEY = "dof-test-shortlist-ticks";
+  var saved = {};
+  try { saved = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) {}
+  function persist() { try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch (e) {} }
+
+  document.querySelectorAll("section").forEach(function (sec, s) {
+    var heading = sec.querySelector("h2");
+    var count = document.createElement("span");
+    count.className = "count";
+    heading.appendChild(count);
+
+    var tools = document.createElement("div");
+    tools.className = "tools";
+    var missing = document.createElement("span");
+    var toggle = document.createElement("button");
+    toggle.type = "button";
+    tools.appendChild(missing);
+    tools.appendChild(toggle);
+    sec.querySelector(".sub").after(tools);
+
+    var items = Array.prototype.slice.call(sec.querySelectorAll("li"));
+    var main = Array.prototype.slice.call(sec.querySelectorAll(":scope > ol > li"));
+
+    function key(li) { return s + ":" + li.querySelector(".name").firstChild.nextSibling.textContent.trim(); }
+
+    items.forEach(function (li) {
+      var name = li.querySelector(".name");
+      var label = document.createElement("label");
+      label.className = "tick";
+      label.title = "Tick when she is on the FM shortlist";
+      var box = document.createElement("input");
+      box.type = "checkbox";
+      label.appendChild(box);
+      name.insertBefore(label, name.firstChild);
+      box.checked = !!saved[key(li)];
+      li.classList.toggle("in", box.checked);
+      box.addEventListener("change", function () {
+        if (box.checked) saved[key(li)] = true; else delete saved[key(li)];
+        persist();
+        refresh();
+      });
+      li._box = box;
+    });
+
+    function refresh() {
+      items.forEach(function (li) { li.classList.toggle("in", li._box.checked); });
+      var inCount = main.filter(function (li) { return li._box.checked; }).length;
+      count.textContent = inCount + "/" + main.length + " in shortlist";
+      count.classList.toggle("full", inCount === main.length);
+      var todo = main.filter(function (li) { return !li._box.checked; })
+        .map(function (li) { return li.querySelector(".name").textContent.replace("not in shortlist", "").trim(); });
+      missing.className = "missing" + (todo.length ? "" : " none");
+      missing.textContent = todo.length ? "Still to add: " + todo.join(", ") : "All ten are in the shortlist";
+      toggle.textContent = inCount === main.length ? "Clear ticks" : "Tick all ten";
+    }
+
+    toggle.addEventListener("click", function () {
+      var all = main.every(function (li) { return li._box.checked; });
+      main.forEach(function (li) {
+        li._box.checked = !all;
+        if (!all) saved[key(li)] = true; else delete saved[key(li)];
+      });
+      persist();
+      refresh();
+    });
+
+    refresh();
+  });
+})();
+</script>
+</body>
+</html>

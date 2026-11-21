@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { clauseDetail, money, parseMoney } from "@/lib/engine/format";
 import { ArmResult, TrialSummary, TrialView, viewTrial } from "@/lib/engine/trial";
 import { BidSnapshot, DealOffer, TrialArmId, TrialBid, TrialOutcome, TrialRecord } from "@/lib/types";
-import { imagesFromClipboard, readClipboardImages, useIsFirefox } from "./ShotSlot";
+import { imagesFromClipboard, readClipboardImages, useIsFirefox, usePasteFocus } from "./ShotSlot";
 
 interface PlayerPick {
   id: number;
@@ -64,8 +64,42 @@ export default function TrialBoard({ players, trials, cur, summaries }: { player
   const [pick, setPick] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
-  // Which counter box an image paste lands in, so two open arms never both grab it.
+  // Every screenshot box on the page registers here, and one window listener routes each paste
+  // to the chosen box – or, if none is chosen (or the chosen one has gone), to the top-most box still open.
   const [capture, setCapture] = useState<string | null>(null);
+  const pasteArea = usePasteFocus<HTMLDivElement>();
+  const captureRef = useRef(capture);
+  captureRef.current = capture;
+  const boxes = useRef(new Map<string, ShotBox>());
+  const register = useCallback((id: string, box: ShotBox) => {
+    boxes.current.set(id, box);
+    // A box that goes away is simply no longer in the map; the chosen id is left alone so the same box
+    // is the target again if it comes back (and so StrictMode's rehearsal unmount can't wipe a fresh choice).
+    return () => void boxes.current.delete(id);
+  }, []);
+  useEffect(() => {
+    function onPaste(e: ClipboardEvent) {
+      const imgs = imagesFromClipboard(e.clipboardData);
+      if (!imgs.length) return; // text paste into a field – leave it alone
+      const map = boxes.current;
+      let id = captureRef.current;
+      let fallback = false;
+      if (!id || !map.has(id)) {
+        const top = [...map.entries()].sort(([, a], [, b]) => (a.el.compareDocumentPosition(b.el) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))[0];
+        if (!top) return;
+        id = top[0];
+        fallback = true;
+      }
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const box = map.get(id)!;
+      setCapture(id);
+      if (fallback) box.el.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      box.take(imgs[0]);
+    }
+    window.addEventListener("paste", onPaste, { capture: true });
+    return () => window.removeEventListener("paste", onPaste, { capture: true });
+  }, []);
 
   async function start() {
     if (!pick) return;
@@ -113,7 +147,13 @@ export default function TrialBoard({ players, trials, cur, summaries }: { player
       {views.length === 0 ? (
         <p className="muted">No pairs yet.</p>
       ) : (
-        views.map((v) => <TrialCard key={v.trial.id} v={v} cur={cur} capture={capture} setCapture={setCapture} />)
+        <ShotTargets.Provider value={{ active: capture, activate: setCapture, register }}>
+          <div ref={pasteArea} tabIndex={-1} style={{ outline: "none" }}>
+            {views.map((v) => (
+              <TrialCard key={v.trial.id} v={v} cur={cur} />
+            ))}
+          </div>
+        </ShotTargets.Provider>
       )}
     </>
   );
@@ -121,7 +161,7 @@ export default function TrialBoard({ players, trials, cur, summaries }: { player
 
 // ---------- one player ----------
 
-function TrialCard({ v, cur, capture, setCapture }: { v: TrialView; cur: string; capture: string | null; setCapture: (k: string | null) => void }) {
+function TrialCard({ v, cur }: { v: TrialView; cur: string }) {
   const router = useRouter();
   const t = v.trial;
   const snap = v.snapshot;
@@ -136,9 +176,9 @@ function TrialCard({ v, cur, capture, setCapture }: { v: TrialView; cur: string;
           {snap?.player.club} · {t.league}
         </span>
         {val && (
-          <span className="small muted">
+          <span className="small muted" title={`Calibration when frozen: ${val.calibrationSource}`}>
             FM value {money(snap!.valuation.baseValue, cur)} · model opening {money(val.expected * 0.8, cur)} · target {money(val.expected, cur)} · max{" "}
-            {money(val.walkAway, cur)}
+            {money(val.walkAway, cur)} · ×{val.calibration} test calibration
           </span>
         )}
         <span className="spacer" />
@@ -156,8 +196,8 @@ function TrialCard({ v, cur, capture, setCapture }: { v: TrialView; cur: string;
       </div>
 
       <div className="trial-grid">
-        <ArmPanel trialId={t.id} arm="dof" result={v.dof} snap={snap} cur={cur} capture={capture} setCapture={setCapture} />
-        <ArmPanel trialId={t.id} arm="model" result={v.model} snap={snap} cur={cur} capture={capture} setCapture={setCapture} />
+        <ArmPanel trialId={t.id} arm="dof" result={v.dof} snap={snap} cur={cur} />
+        <ArmPanel trialId={t.id} arm="model" result={v.model} snap={snap} cur={cur} />
       </div>
 
       <PairVerdict v={v} cur={cur} />
@@ -200,18 +240,17 @@ function ArmPanel({
   result,
   snap,
   cur,
-  capture,
-  setCapture,
 }: {
   trialId: number;
   arm: TrialArmId;
   result: ArmResult;
   snap: BidSnapshot | null;
   cur: string;
-  capture: string | null;
-  setCapture: (k: string | null) => void;
 }) {
   const router = useRouter();
+  const { activate } = useContext(ShotTargets);
+  const dofBox = `${trialId}:dof`;
+  const counterBox = `${trialId}:${arm}:counter`;
   const a = result.arm;
   const offer = arm === "model" ? snap?.offer ?? null : null;
   const [open, setOpen] = useState(!result.done);
@@ -276,7 +315,15 @@ function ArmPanel({
         {result.done && a.outcome && <span className={`pill ${a.outcome}`}>{a.outcome}</span>}
         <span className="spacer" />
         {!open && (
-          <button className="small" onClick={() => setOpen(true)}>
+          <button
+            className="small"
+            onClick={() => {
+              setOpen(true);
+              // The box this click brings back takes the next paste.
+              if (arm === "dof") activate(dofBox);
+              else if (outcome === "countered") activate(counterBox);
+            }}
+          >
             Edit
           </button>
         )}
@@ -288,6 +335,22 @@ function ArmPanel({
 
       {open && (
         <>
+          {arm === "dof" && (
+            <ShotCapture
+              id={dofBox}
+              section="dof"
+              title="His suggestion"
+              hint="Snip the offer screen with Hudson's bubbles and press Ctrl+V. It fills the fields below."
+              onRead={(d) => {
+                const s = d as { opening?: number | null; ceiling?: number | null; clauses?: string } & TrialBid;
+                if (s.opening) setOpening(money(s.opening, cur).replace(cur, ""));
+                if (s.ceiling) setCeiling(money(s.ceiling, cur).replace(cur, ""));
+                if (s.clauses) setClauses(s.clauses);
+                if (s.upfront || s.instalments || s.addons) setBid(fieldsFromBid(s, cur));
+              }}
+              setStatus={setStatus}
+            />
+          )}
           {arm === "dof" && (
             <div className="fields">
               <div className="field">
@@ -305,29 +368,39 @@ function ArmPanel({
             </div>
           )}
           <div className="small muted" style={{ marginTop: 8 }}>
-            {arm === "dof" ? "The bid you sent on his advice (Use Hudson's Suggestion):" : "The bid you sent. Prefilled from the frozen offer, change it only if FM made you."}
+            {arm === "dof"
+              ? "The bid you sent on his advice (Use Hudson's Suggestion). Filled from the paste, or type it:"
+              : "The bid you sent. Prefilled from the frozen offer, change it only if FM made you."}
           </div>
           {bidFields(bid, setBid)}
 
           <div className="row" style={{ marginTop: 8 }}>
             <span className="small muted">Their answer:</span>
             {(["accepted", "countered", "rejected"] as TrialOutcome[]).map((o) => (
-              <button key={o} className={`small ${outcome === o ? "primary" : ""}`} onClick={() => setOutcome(o)}>
+              <button
+                key={o}
+                className={`small ${outcome === o ? "primary" : ""}`}
+                onClick={() => {
+                  setOutcome(o);
+                  if (o === "countered") activate(counterBox); // their counter is the next thing to paste
+                }}
+              >
                 {o}
               </button>
             ))}
           </div>
 
           {outcome === "countered" && (
-            <CounterCapture
-              id={`${trialId}:${arm}`}
-              active={capture === `${trialId}:${arm}`}
-              activate={() => setCapture(`${trialId}:${arm}`)}
-              onRead={(c) => setCounter(c)}
+            <ShotCapture
+              id={counterBox}
+              section="counter"
+              title="Their counter"
+              hint="Snip FM's counter screen and press Ctrl+V. It lands here."
+              onRead={(c) => setCounter(fieldsFromBid(c as TrialBid, cur))}
               setStatus={setStatus}
             >
               {bidFields(counter, setCounter)}
-            </CounterCapture>
+            </ShotCapture>
           )}
 
           <input placeholder="Notes (optional)" value={notes} onChange={(e) => setNotes(e.target.value)} style={{ marginTop: 8 }} />
@@ -408,43 +481,50 @@ function ArmOutcome({ result, cur }: { result: ArmResult; cur: string }) {
   );
 }
 
-/** Screenshot drop for the club's counter: paste lands here while this box is the active one. */
-function CounterCapture({
+type ShotBox = { el: HTMLElement; take: (file: File) => void };
+
+/** The board's paste routing: which box is the target, and every box that is currently on the page. */
+const ShotTargets = createContext<{
+  active: string | null;
+  activate: (id: string) => void;
+  register: (id: string, box: ShotBox) => () => void;
+}>({ active: null, activate: () => undefined, register: () => () => undefined });
+
+/** Screenshot drop: a paste lands in whichever box is the target, and the AI reads it into the fields. */
+function ShotCapture({
   id,
-  active,
-  activate,
+  section,
+  title,
+  hint,
   onRead,
   setStatus,
   children,
 }: {
   id: string;
-  active: boolean;
-  activate: () => void;
-  onRead: (f: BidFields) => void;
+  section: "counter" | "dof";
+  title: string;
+  hint: string;
+  onRead: (data: unknown) => void;
   setStatus: (s: { kind: "ok" | "err" | "busy"; text: string } | null) => void;
-  children: React.ReactNode;
+  children?: React.ReactNode;
 }) {
   const [shot, setShot] = useState<{ file: File; url: string } | null>(null);
   const firefox = useIsFirefox();
+  const { active: activeId, activate, register } = useContext(ShotTargets);
+  const active = activeId === id;
+  const el = useRef<HTMLDivElement>(null);
 
   async function read(file: File) {
-    setStatus({ kind: "busy", text: "Reading their counter…" });
+    setStatus({ kind: "busy", text: section === "dof" ? "Reading his suggestion…" : "Reading their counter…" });
     try {
       const fd = new FormData();
-      fd.append("section", "counter");
+      fd.append("section", section);
       fd.append("files", file);
       const r = await fetch("/api/extract", { method: "POST", body: fd });
       const d = await r.json();
       if (!r.ok) throw new Error(d.error);
-      const c = d.counter as TrialBid;
-      onRead({
-        upfront: c.upfront ? String(c.upfront) : "",
-        instalments: c.instalments ? String(c.instalments) : "",
-        instalmentMonths: c.instalmentMonths ? String(c.instalmentMonths) : "",
-        addons: c.addons ? String(c.addons) : "",
-        sellOnPct: c.sellOnPct ? String(c.sellOnPct) : "",
-      });
-      setStatus({ kind: "ok", text: "Counter read – check the figures." });
+      onRead(section === "dof" ? d.dof : d.counter);
+      setStatus({ kind: "ok", text: section === "dof" ? "Suggestion read – check the figures." : "Counter read – check the figures." });
     } catch (e) {
       setStatus({ kind: "err", text: `${(e as Error).message} You can type the figures in instead.` });
     }
@@ -460,31 +540,14 @@ function CounterCapture({
   const takeRef = useRef(take);
   takeRef.current = take;
 
-  // The newest open counter box takes pastes until another is clicked.
-  const activateRef = useRef(activate);
-  activateRef.current = activate;
-  useEffect(() => {
-    activateRef.current();
-  }, [id]);
-
-  useEffect(() => {
-    if (!active) return;
-    function onPaste(e: ClipboardEvent) {
-      const imgs = imagesFromClipboard(e.clipboardData);
-      if (!imgs.length) return;
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      takeRef.current(imgs[0]);
-    }
-    window.addEventListener("paste", onPaste, { capture: true });
-    return () => window.removeEventListener("paste", onPaste, { capture: true });
-  }, [active]);
+  // On the page = reachable by paste. Which box gets it is the board's call (see TrialBoard).
+  useEffect(() => register(id, { el: el.current!, take: (f) => takeRef.current(f) }), [id, register]);
 
   return (
-    <div className={`counter-panel ${active ? "" : "idle"}`} style={{ marginTop: 8 }} onClick={activate}>
+    <div ref={el} className={`counter-panel ${active ? "" : "idle"}`} style={{ marginTop: 8 }} onClick={() => activate(id)}>
       <div className="row">
-        <b className="small">Their counter</b>
-        <span className="muted small">{active ? "Snip FM's counter screen and press Ctrl+V. It lands here." : "Click here to make this the paste target."}</span>
+        <b className="small">{title}</b>
+        <span className="muted small">{active ? hint : "Click here to make this the paste target."}</span>
         <span className="spacer" />
         {!firefox && (
           <button
@@ -516,7 +579,7 @@ function CounterCapture({
       {shot && (
         <div className="thumbs">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={shot.url} alt="Their counter" />
+          <img src={shot.url} alt={title} />
         </div>
       )}
       {children}

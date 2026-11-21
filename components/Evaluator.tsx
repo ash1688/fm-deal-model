@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ToastStack, useToasts } from "./Toasts";
-import ShotSlot, { EMPTY_SLOT, SlotState, imagesFromClipboard } from "./ShotSlot";
+import ShotSlot, { EMPTY_SLOT, SlotState, imagesFromClipboard, usePasteFocus } from "./ShotSlot";
 import { clauseDetail, money } from "@/lib/engine/format";
 import { totalCost } from "@/lib/engine/valuation";
 import { DealOffer, EMPTY_PLAYER, PlayerInput, ShotSection, Valuation, DealAdvice } from "@/lib/types";
@@ -129,6 +129,32 @@ export default function Evaluator({ initial, playerId: initialId }: { initial?: 
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { toasts, push, update, dismiss } = useToasts();
   const [flash, setFlash] = useState<ShotSection | null>(null);
+  const pasteArea = usePasteFocus<HTMLDivElement>();
+
+  // Start the next player from a clean page: no old screenshots, no old fields, paste target back on Profile.
+  // Clicking "Evaluate" in the nav while already here does the same, since that link otherwise changes nothing.
+  const dirty = useRef(false);
+  dirty.current = !playerId && !!(player.name || SECTIONS.some((s) => slots[s].files.length));
+  const newPlayer = useCallback(() => {
+    if (dirty.current && !confirm("Start a new player? The current one hasn't been saved.")) return;
+    setPlayer(EMPTY_PLAYER);
+    setPlayerId(undefined);
+    setSlots({ profile: EMPTY_SLOT, career: EMPTY_SLOT, eligibility: EMPTY_SLOT, agent: EMPTY_SLOT });
+    setSelectedSlot("profile");
+    setEv(null);
+    setError("");
+    setSaved("");
+    window.scrollTo({ top: 0 });
+  }, []);
+  const clearShots = useCallback(() => {
+    setSlots({ profile: EMPTY_SLOT, career: EMPTY_SLOT, eligibility: EMPTY_SLOT, agent: EMPTY_SLOT });
+    setSelectedSlot("profile");
+  }, []);
+  useEffect(() => {
+    if (initial) return; // a saved player's own page is not the place to wipe the form
+    window.addEventListener("fm:new-player", newPlayer);
+    return () => window.removeEventListener("fm:new-player", newPlayer);
+  }, [initial, newPlayer]);
 
   // Pick up a player handed over from the shortlist import.
   useEffect(() => {
@@ -252,12 +278,12 @@ export default function Evaluator({ initial, playerId: initialId }: { initial?: 
     return d.id;
   }
 
-  async function logBid(offer: DealOffer | null, outcome: string, counter: string, notes: string, custom?: Record<string, number>) {
+  async function logBid(offer: DealOffer | null, outcome: string, counter: string, notes: string, custom?: Record<string, number>, test?: boolean) {
     const id = playerId ?? (await save());
     const r = await fetch("/api/bids", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ playerId: id, player, offer, custom, tier: offer?.tier ?? "custom", outcome, counterAmount: counter || null, notes }),
+      body: JSON.stringify({ playerId: id, player, offer, custom, tier: offer?.tier ?? "custom", outcome, counterAmount: counter || null, notes, test: !!test }),
     });
     const d = await r.json();
     if (!r.ok) throw new Error(d.error);
@@ -274,12 +300,17 @@ export default function Evaluator({ initial, playerId: initialId }: { initial?: 
         <button className="primary" onClick={save}>
           {playerId ? "Update player" : "Save player"}
         </button>
+        {!initial && (
+          <button onClick={newPlayer} title="Clear the form and screenshots for the next player">
+            New player
+          </button>
+        )}
         {saved && <span className="status ok">{saved}</span>}
         {playerId && <a href={`/players/${playerId}`}>Open player page</a>}
         <span className="spacer" />
         {player.name && <span className="muted small">{player.name}</span>}
       </div>
-      <div className="panel">
+      <div className="panel" ref={pasteArea} tabIndex={-1} style={{ outline: "none" }}>
         <div className="row" style={{ marginBottom: 12 }}>
           <h2 style={{ margin: 0 }}>Screenshots</h2>
           <span className="spacer" />
@@ -293,6 +324,9 @@ export default function Evaluator({ initial, playerId: initialId }: { initial?: 
           )}
           <button className="primary" disabled={!anyFiles || !aiEnabled} onClick={readAll}>
             Read all
+          </button>
+          <button disabled={!anyFiles} onClick={clearShots} title="Remove every screenshot and put the paste target back on Profile">
+            Clear all
           </button>
         </div>
         <div className="grid cols-4">
@@ -396,7 +430,7 @@ function Results({
   setPerApp: (b: boolean) => void;
   maxThresholds: boolean;
   setMaxThresholds: (b: boolean) => void;
-  onLog: (offer: DealOffer | null, outcome: string, counter: string, notes: string, custom?: Record<string, number>) => Promise<void>;
+  onLog: (offer: DealOffer | null, outcome: string, counter: string, notes: string, custom?: Record<string, number>, test?: boolean) => Promise<void>;
 }) {
   const v = ev.valuation;
   const target = ev.deal.offers.find((o) => o.tier === "target");
@@ -493,7 +527,15 @@ function Results({
   );
 }
 
-function OfferCard({ o, cur, onLog }: { o: DealOffer; cur: string; onLog: (offer: DealOffer, outcome: string, counter: string, notes: string) => Promise<void> }) {
+function OfferCard({
+  o,
+  cur,
+  onLog,
+}: {
+  o: DealOffer;
+  cur: string;
+  onLog: (offer: DealOffer, outcome: string, counter: string, notes: string, custom?: undefined, test?: boolean) => Promise<void>;
+}) {
   const [open, setOpen] = useState(false);
   return (
     <div className={`offer ${o.tier}`}>
@@ -530,16 +572,17 @@ function OfferCard({ o, cur, onLog }: { o: DealOffer; cur: string; onLog: (offer
           Log this bid
         </button>
       ) : (
-        <LogForm cur={cur} onCancel={() => setOpen(false)} onSubmit={async (out, c, n) => { await onLog(o, out, c, n); setOpen(false); }} />
+        <LogForm cur={cur} onCancel={() => setOpen(false)} onSubmit={async (out, c, n, test) => { await onLog(o, out, c, n, undefined, test); setOpen(false); }} />
       )}
     </div>
   );
 }
 
-function LogForm({ onSubmit, onCancel, cur }: { onSubmit: (outcome: string, counter: string, notes: string) => Promise<void>; onCancel: () => void; cur: string }) {
+function LogForm({ onSubmit, onCancel, cur }: { onSubmit: (outcome: string, counter: string, notes: string, test: boolean) => Promise<void>; onCancel: () => void; cur: string }) {
   const [outcome, setOutcome] = useState("accepted");
   const [counter, setCounter] = useState("");
   const [notes, setNotes] = useState("");
+  const [test, setTest] = useState(false);
   const [err, setErr] = useState("");
   const [done, setDone] = useState(false);
   if (done) return <div className="status ok">Logged.</div>;
@@ -553,13 +596,16 @@ function LogForm({ onSubmit, onCancel, cur }: { onSubmit: (outcome: string, coun
       </select>
       {outcome === "countered" && <input placeholder={`Their counter, total fee (e.g. ${cur}1.2M)`} value={counter} onChange={(e) => setCounter(e.target.value)} />}
       <input placeholder="Notes (optional)" value={notes} onChange={(e) => setNotes(e.target.value)} />
+      <label className="row small" title="Kept apart from the real bid log: test bids only calibrate the DOF test, and the real log never calibrates the test.">
+        <input type="checkbox" checked={test} onChange={(e) => setTest(e.target.checked)} /> Part of the DOF test
+      </label>
       {err && <div className="status err">{err}</div>}
       <div className="row">
         <button
           className="small primary"
           onClick={async () => {
             try {
-              await onSubmit(outcome, counter, notes);
+              await onSubmit(outcome, counter, notes, test);
               setDone(true);
             } catch (e) {
               setErr((e as Error).message);

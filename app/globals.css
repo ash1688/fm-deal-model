@@ -170,3 +170,5 @@ pre.review { white-space: pre-wrap; font-family: inherit; margin: 0; line-height
 .counter-panel.idle { border-color: var(--line); }
 td.good { color: var(--good); }
 td.bad { color: var(--bad); }
+.pill.test { color: var(--accent-2); border-color: var(--accent-2); }
+.pill-btn { margin-left: 6px; background: transparent; cursor: pointer; }

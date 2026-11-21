@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ShotSection } from "@/lib/types";
 
 export interface SlotState {
@@ -43,6 +43,27 @@ export function useIsFirefox(): boolean {
   const [firefox, setFirefox] = useState(false);
   useEffect(() => setFirefox(/firefox/i.test(navigator.userAgent)), []);
   return firefox;
+}
+
+/**
+ * Ctrl+V only reaches the page while the page itself has keyboard focus. After a snip and a switch back to
+ * the browser, Firefox can hand focus to its own toolbar instead, and the paste never arrives – which hits the
+ * pre-selected first card hardest, because it is the one nobody clicks. Put this ref on the paste area: it
+ * claims focus on arrival and whenever the window comes back, unless the user is typing in a field.
+ */
+export function usePasteFocus<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  useEffect(() => {
+    function claim() {
+      const a = document.activeElement;
+      if (a && a !== document.body && a !== ref.current) return;
+      ref.current?.focus({ preventScroll: true });
+    }
+    claim();
+    window.addEventListener("focus", claim);
+    return () => window.removeEventListener("focus", claim);
+  }, []);
+  return ref;
 }
 
 /** Async Clipboard API – used by the Paste button. Works on localhost. */

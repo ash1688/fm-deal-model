@@ -96,7 +96,38 @@ export async function extractCounter(s: AISettings, images: ImageInput[]): Promi
   return normaliseCounter(extractJson(text));
 }
 
-const REVIEW_SYSTEM = `You are reviewing a Football Manager transfer pricing model against a log of real bids and how the AI clubs responded. Be concrete and numbers-led. Short bullet points. British English.`;
+const DOF_PROMPT = `This is Football Manager's TRANSFER OFFER screen with the DIRECTOR OF FOOTBALL'S ADVICE shown beside it (speech bubbles such as "£1M seems like a reasonable opening offer, but don't go above £1.1M", "My first approach would consist of £700K up front then £165K in installments", "In terms of clauses, I'd recommend: £180K after 20 league appearances"). Read the DOF's advice, not the offer form, unless the form has clearly been filled from his suggestion. Return:
+{
+  "opening": number|null,             // the opening figure he calls reasonable
+  "ceiling": number|null,             // the "don't go above" figure
+  "upfront": number|null,             // his first approach: fee up front
+  "instalments": number|null,         // his first approach: TOTAL in instalments
+  "instalmentMonths": number|null,    // months the instalments run over, if stated
+  "addons": [ { "label": string, "amount": number } ],   // each clause he recommends with its fee
+  "sellOnPct": number|null,           // sell-on percentage if he mentions one
+  "clauses": string|null              // his clause recommendations in his own words, one line
+}`;
+
+export interface DofSuggestion extends CounterOffer {
+  opening: number | null;
+  ceiling: number | null;
+  clauses: string;
+}
+
+export async function extractDofSuggestion(s: AISettings, images: ImageInput[]): Promise<DofSuggestion> {
+  const provider = getProvider(s);
+  const json = extractJson(await provider.vision(EXTRACT_SYSTEM, DOF_PROMPT, images));
+  const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : null);
+  const clauses =
+    typeof json.clauses === "string" && json.clauses.trim()
+      ? json.clauses.trim()
+      : Array.isArray(json.addons)
+        ? json.addons.map((c) => `${(c as { label?: string }).label ?? ""}`.trim()).filter(Boolean).join("; ")
+        : "";
+  return { ...normaliseCounter(json), opening: num(json.opening), ceiling: num(json.ceiling), clauses };
+}
+
+const REVIEW_SYSTEM =`You are reviewing a Football Manager transfer pricing model against a log of real bids and how the AI clubs responded. Be concrete and numbers-led. Short bullet points. British English.`;
 
 export async function reviewBidLog(s: AISettings, payload: unknown): Promise<string> {
   const provider = getProvider(s);
