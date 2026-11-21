@@ -38,9 +38,9 @@ export const FM_CLAUSE_LABELS: Record<Exclude<ClauseKind, "padder">, string> = {
   perApp: "Per league appearance",
 };
 
-/** Per-appearance fees stay small in FM – small clubs ask for 1–5K a game on a youngster, never more. */
-const PER_APP_MIN = 500;
-const PER_APP_MAX = 5_000;
+/** FM's per-appearance fee box allows 1K to 1M a game (men's and women's, checked in game). */
+const PER_APP_MIN = 1_000;
+const PER_APP_MAX = 1_000_000;
 const PER_APP_SHARE = 0.1; // slice of the add-on budget that goes on the per-appearance fee
 
 /** The top of FM's list for a clause. */
@@ -125,9 +125,9 @@ function capsClause(p: PlayerInput): Pick<Clause, "threshold" | "likelihood"> {
   return { threshold: fmThreshold("caps", 5), likelihood: "unlikely" };
 }
 
-/** Round a per-game fee to the 500s FM players actually type, inside the 500–5K band. */
+/** Round a per-game fee to FM's steps, inside the box's 1K–1M limits. */
 function nicePerGame(n: number): number {
-  return Math.min(PER_APP_MAX, Math.max(PER_APP_MIN, Math.round(n / 500) * 500));
+  return Math.min(PER_APP_MAX, Math.max(PER_APP_MIN, nice(n)));
 }
 
 /** A per-league-appearance fee: a few thousand a game for the games her role will give her. */
