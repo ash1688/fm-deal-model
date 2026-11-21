@@ -1,0 +1,620 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { ToastStack, useToasts } from "./Toasts";
+import ShotSlot, { EMPTY_SLOT, SlotState, imagesFromClipboard } from "./ShotSlot";
+import { clauseDetail, money } from "@/lib/engine/format";
+import { totalCost } from "@/lib/engine/valuation";
+import { DealOffer, EMPTY_PLAYER, PlayerInput, ShotSection, Valuation, DealAdvice } from "@/lib/types";
+
+type Evaluation = { valuation: Valuation; deal: DealAdvice; currency: string };
+const SECTIONS: ShotSection[] = ["profile", "career", "eligibility", "agent"];
+const SLOT_NAME: Record<ShotSection, string> = { profile: "Profile", career: "Career", eligibility: "Eligibility", agent: "Agent talks" };
+
+type FieldDef =
+  | { k: keyof PlayerInput; label: string; type: "text" | "number"; step?: string; wide?: boolean }
+  | { k: keyof PlayerInput; label: string; type: "select"; options: [string, string][] }
+  | { k: keyof PlayerInput; label: string; type: "check" }
+  | { k: keyof PlayerInput; label: string; type: "textarea" };
+
+const GROUPS: { title: string; fields: FieldDef[] }[] = [
+  {
+    title: "Player",
+    fields: [
+      { k: "name", label: "Name", type: "text" },
+      { k: "age", label: "Age", type: "number" },
+      { k: "nationality", label: "Nationality", type: "text" },
+      { k: "club", label: "Club", type: "text" },
+      { k: "league", label: "League", type: "text" },
+      { k: "position", label: "Position (as FM shows)", type: "text" },
+      { k: "positionGroup", label: "Position group", type: "select", options: [["GK", "GK"], ["DEF", "Defender"], ["MID", "Midfielder"], ["ATT", "Attacker"]] },
+    ],
+  },
+  {
+    title: "Value & contract",
+    fields: [
+      { k: "valueLow", label: "Value low", type: "number" },
+      { k: "valueHigh", label: "Value high", type: "number" },
+      { k: "releaseClause", label: "Release clause", type: "number" },
+      { k: "loanOptionFee", label: "Loan option fee", type: "number" },
+      { k: "wage", label: "Current wage p/w", type: "number" },
+      { k: "contractMonthsLeft", label: "Contract months left", type: "number" },
+      {
+        k: "squadStatus",
+        label: "Squad status at club",
+        type: "select",
+        options: [["key", "Key player"], ["first", "First team"], ["hot_prospect", "Hot prospect"], ["rotation", "Rotation"], ["backup", "Backup"], ["youngster", "Youngster"], ["not_needed", "Not needed"]],
+      },
+      {
+        k: "clubFinances",
+        label: "Selling club finances",
+        type: "select",
+        options: [["rich", "Rich"], ["secure", "Secure"], ["okay", "Okay"], ["insecure", "Insecure"], ["in_debt", "In debt"]],
+      },
+      { k: "transferListed", label: "Transfer listed", type: "check" },
+      { k: "wantsToLeave", label: "Wants to leave", type: "check" },
+    ],
+  },
+  {
+    title: "Career apps & rating",
+    fields: [
+      { k: "lastSeasonApps", label: "Last season apps", type: "number" },
+      { k: "lastSeasonGoals", label: "Last season goals", type: "number" },
+      { k: "lastSeasonRating", label: "Last season av rating", type: "number", step: "0.01" },
+      { k: "careerApps", label: "Career apps", type: "number" },
+      { k: "careerGoals", label: "Career goals", type: "number" },
+      { k: "careerRating", label: "Career av rating", type: "number", step: "0.01" },
+    ],
+  },
+  {
+    title: "Eligibility",
+    fields: [
+      { k: "workPermit", label: "Work permit", type: "select", options: [["unknown", "Unknown"], ["ok", "Eligible / not needed"], ["needs", "Needs permit"]] },
+      { k: "homegrown", label: "Homegrown status", type: "text" },
+      { k: "intlCaps", label: "International caps", type: "number" },
+      { k: "intlGoals", label: "International goals", type: "number" },
+      { k: "eligibilityNotes", label: "Eligibility notes", type: "text", wide: true },
+    ],
+  },
+  {
+    title: "Agent talks",
+    fields: [
+      { k: "interest", label: "Interested in move", type: "select", options: [["unknown", "Unknown"], ["yes", "Yes"], ["maybe", "Maybe"], ["no", "No"]] },
+      { k: "clubPriceHint", label: "Club would accept ~", type: "number" },
+      { k: "agentWageDemand", label: "Wage demand p/w", type: "number" },
+      { k: "agentFee", label: "Agent fee", type: "number" },
+      { k: "contractYearsWanted", label: "Contract years wanted", type: "number" },
+    ],
+  },
+  {
+    title: "Scouting",
+    fields: [
+      { k: "scoutKnowledge", label: "Scout knowledge %", type: "number" },
+      { k: "currentStars", label: "Current ability ★", type: "number", step: "0.5" },
+      { k: "potentialStars", label: "Potential ability ★", type: "number", step: "0.5" },
+      { k: "workRate", label: "Work Rate", type: "number" },
+      { k: "determination", label: "Determination", type: "number" },
+    ],
+  },
+  {
+    title: "Your plan",
+    fields: [
+      { k: "intendedRole", label: "Role you'd give her", type: "select", options: [["starter", "1st choice starter"], ["rotation", "Rotation"], ["backup", "3rd choice backup"], ["cup", "Cup / dead rubbers"], ["youth", "Youth / loan out"]] },
+      { k: "plan", label: "Plan", type: "select", options: [["keeper", "Keep (squad player)"], ["trading", "Trading asset"]] },
+      { k: "notes", label: "Notes", type: "textarea" },
+    ],
+  },
+];
+
+export default function Evaluator({ initial, playerId: initialId }: { initial?: PlayerInput; playerId?: number }) {
+  const router = useRouter();
+  const [player, setPlayer] = useState<PlayerInput>(initial ?? EMPTY_PLAYER);
+  const [playerId, setPlayerId] = useState<number | undefined>(initialId);
+  const [slots, setSlots] = useState<Record<ShotSection, SlotState>>({
+    profile: EMPTY_SLOT,
+    career: EMPTY_SLOT,
+    eligibility: EMPTY_SLOT,
+    agent: EMPTY_SLOT,
+  });
+  const [selectedSlot, setSelectedSlot] = useState<ShotSection>("profile");
+  const [autoRead, setAutoRead] = useState(true);
+  const [padder, setPadder] = useState(false);
+  const [perApp, setPerApp] = useState(true);
+  const [maxThresholds, setMaxThresholds] = useState(true);
+  const [ev, setEv] = useState<Evaluation | null>(null);
+  const [error, setError] = useState("");
+  const [saved, setSaved] = useState("");
+  const [aiEnabled, setAiEnabled] = useState(true);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const { toasts, push, update, dismiss } = useToasts();
+  const [flash, setFlash] = useState<ShotSection | null>(null);
+
+  // Pick up a player handed over from the shortlist import.
+  useEffect(() => {
+    if (initial) return;
+    try {
+      const raw = sessionStorage.getItem("fm-handoff");
+      if (raw) {
+        sessionStorage.removeItem("fm-handoff");
+        setPlayer({ ...EMPTY_PLAYER, ...JSON.parse(raw) });
+      }
+    } catch {
+      /* storage unavailable */
+    }
+  }, [initial]);
+
+  useEffect(() => {
+    fetch("/api/settings")
+      .then((r) => r.json())
+      .then((s) => setAiEnabled(s.ai?.provider !== "none"))
+      .catch(() => {});
+  }, []);
+
+  // Re-price on every edit (debounced).
+  useEffect(() => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(async () => {
+      if (!player.valueLow && !player.valueHigh && !player.clubPriceHint) {
+        setEv(null);
+        return;
+      }
+      try {
+        const r = await fetch("/api/evaluate", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ player, includePadder: padder, includePerApp: perApp, maxThresholds }),
+        });
+        const d = await r.json();
+        if (!r.ok) throw new Error(d.error);
+        setEv(d);
+        setError("");
+      } catch (e) {
+        setError((e as Error).message);
+      }
+    }, 300);
+  }, [player, padder, perApp, maxThresholds]);
+
+  // Paste a screenshot anywhere on the page: it goes into the selected slot,
+  // optionally gets read straight away, and selection moves to the next empty slot.
+  const pasteState = useRef({ slots, selectedSlot, autoRead, aiEnabled });
+  pasteState.current = { slots, selectedSlot, autoRead, aiEnabled };
+  const readRef = useRef(read);
+  readRef.current = read;
+  const pushRef = useRef(push);
+  pushRef.current = push;
+
+  useEffect(() => {
+    function onPaste(e: ClipboardEvent) {
+      const imgs = imagesFromClipboard(e.clipboardData);
+      if (!imgs.length) return; // normal text paste into a field – leave it alone
+      e.preventDefault();
+      const { slots: cur, selectedSlot: target, autoRead: ar, aiEnabled: ai } = pasteState.current;
+      const files = [...cur[target].files, ...imgs];
+      setSlots((x) => ({ ...x, [target]: { files, status: "idle", message: `${imgs.length} pasted` } }));
+      const i = SECTIONS.indexOf(target);
+      const next = [...SECTIONS.slice(i + 1), ...SECTIONS.slice(0, i)].find((s) => !cur[s].files.length);
+      if (next) setSelectedSlot(next);
+      setFlash(target);
+      setTimeout(() => setFlash((f) => (f === target ? null : f)), 900);
+      const label = `${imgs.length > 1 ? imgs.length + " screenshots" : "Screenshot"} pasted into ${SLOT_NAME[target]}`;
+      const nextHint = next ? ` · next paste → ${SLOT_NAME[next]}` : "";
+      if (ar && ai) readRef.current(target, files, pushRef.current("busy", `${label} – reading…${nextHint}`));
+      else pushRef.current("info", label + nextHint);
+    }
+    document.addEventListener("paste", onPaste);
+    return () => document.removeEventListener("paste", onPaste);
+  }, []);
+
+  const set = (k: keyof PlayerInput, v: unknown) => setPlayer((p) => ({ ...p, [k]: v }));
+
+  async function read(section: ShotSection, filesOverride?: File[], toastId?: number) {
+    const files = filesOverride ?? slots[section].files;
+    if (!files.length) return;
+    const tid = toastId ?? push("busy", `Reading ${SLOT_NAME[section]}…`);
+    setSlots((s) => ({ ...s, [section]: { ...s[section], status: "busy", message: "Reading…" } }));
+    try {
+      const fd = new FormData();
+      fd.append("section", section);
+      files.forEach((f) => fd.append("files", f));
+      const r = await fetch("/api/extract", { method: "POST", body: fd });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error);
+      const fields = d.fields as Partial<PlayerInput>;
+      setPlayer((p) => ({ ...p, ...fields }));
+      const n = Object.keys(fields).length;
+      setSlots((s) => ({ ...s, [section]: { ...s[section], status: "ok", message: `Filled ${n} fields – check them below.` } }));
+      update(tid, n ? "ok" : "err", n ? `${SLOT_NAME[section]} read – ${n} fields filled` : `${SLOT_NAME[section]}: nothing recognised in that screenshot`);
+    } catch (e) {
+      setSlots((s) => ({ ...s, [section]: { ...s[section], status: "err", message: (e as Error).message } }));
+      update(tid, "err", `${SLOT_NAME[section]}: ${(e as Error).message}`);
+    }
+  }
+
+  async function readAll() {
+    for (const s of SECTIONS) if (slots[s].files.length) await read(s);
+  }
+
+  async function save(): Promise<number | undefined> {
+    const r = await fetch("/api/players", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ player, id: playerId }),
+    });
+    const d = await r.json();
+    if (!r.ok) {
+      setError(d.error);
+      return undefined;
+    }
+    setPlayerId(d.id);
+    setSaved("Saved.");
+    setTimeout(() => setSaved(""), 2000);
+    return d.id;
+  }
+
+  async function logBid(offer: DealOffer | null, outcome: string, counter: string, notes: string, custom?: Record<string, number>) {
+    const id = playerId ?? (await save());
+    const r = await fetch("/api/bids", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ playerId: id, player, offer, custom, tier: offer?.tier ?? "custom", outcome, counterAmount: counter || null, notes }),
+    });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error);
+    router.refresh();
+  }
+
+  const cur = ev?.currency ?? "£";
+  const anyFiles = SECTIONS.some((s) => slots[s].files.length);
+
+  return (
+    <div>
+      <ToastStack toasts={toasts} dismiss={dismiss} />
+      <div className="row" style={{ marginBottom: 12 }}>
+        <button className="primary" onClick={save}>
+          {playerId ? "Update player" : "Save player"}
+        </button>
+        {saved && <span className="status ok">{saved}</span>}
+        {playerId && <a href={`/players/${playerId}`}>Open player page</a>}
+        <span className="spacer" />
+        {player.name && <span className="muted small">{player.name}</span>}
+      </div>
+      <div className="panel">
+        <div className="row" style={{ marginBottom: 12 }}>
+          <h2 style={{ margin: 0 }}>Screenshots</h2>
+          <span className="spacer" />
+          <span className="muted small">Snip (Win+Shift+S) then Ctrl+V anywhere – it goes in the highlighted slot.</span>
+          {aiEnabled ? (
+            <label className="row small">
+              <input type="checkbox" checked={autoRead} onChange={(e) => setAutoRead(e.target.checked)} /> Read on paste
+            </label>
+          ) : (
+            <span className="muted small">No AI provider set – fill the form by hand or set one in Settings.</span>
+          )}
+          <button className="primary" disabled={!anyFiles || !aiEnabled} onClick={readAll}>
+            Read all
+          </button>
+        </div>
+        <div className="grid cols-4">
+          {SECTIONS.map((s) => (
+            <ShotSlot
+              key={s}
+              section={s}
+              state={slots[s]}
+              selected={selectedSlot === s}
+              onSelect={() => setSelectedSlot(s)}
+              aiEnabled={aiEnabled}
+              flash={flash === s}
+              onFiles={(files) => {
+                const added = files.length - slots[s].files.length;
+                setSlots((x) => ({ ...x, [s]: { files, status: "idle", message: "" } }));
+                if (added > 0) push("info", `${added > 1 ? added + " screenshots" : "Screenshot"} added to ${SLOT_NAME[s]}`);
+              }}
+              onRead={() => read(s)}
+              onClear={() => setSlots((x) => ({ ...x, [s]: EMPTY_SLOT }))}
+            />
+          ))}
+        </div>
+      </div>
+
+      {error && <div className="err-box">{error}</div>}
+
+      <div className="grid cols-2">
+        <div>
+          {GROUPS.map((g) => (
+            <div className="panel" key={g.title}>
+              <h2>{g.title}</h2>
+              <div className="fields">
+                {g.fields.map((f) => (
+                  <Field key={f.k} def={f} value={player[f.k]} onChange={(v) => set(f.k, v)} />
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <div>
+          {!ev && <div className="panel muted">Enter a transfer value (or a club price hint) to price her.</div>}
+          {ev && <Results ev={ev} player={player} cur={cur} padder={padder} setPadder={setPadder} perApp={perApp} setPerApp={setPerApp} maxThresholds={maxThresholds} setMaxThresholds={setMaxThresholds} onLog={logBid} />}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Field({ def, value, onChange }: { def: FieldDef; value: unknown; onChange: (v: unknown) => void }) {
+  if (def.type === "check")
+    return (
+      <div className="field check">
+        <input id={def.k} type="checkbox" checked={!!value} onChange={(e) => onChange(e.target.checked)} />
+        <label htmlFor={def.k}>{def.label}</label>
+      </div>
+    );
+  return (
+    <div className={`field${def.type === "textarea" || ("wide" in def && def.wide) ? " wide" : ""}`}>
+      <label>{def.label}</label>
+      {def.type === "select" ? (
+        <select value={String(value ?? "")} onChange={(e) => onChange(e.target.value)}>
+          {def.options.map(([v, l]) => (
+            <option key={v} value={v}>
+              {l}
+            </option>
+          ))}
+        </select>
+      ) : def.type === "textarea" ? (
+        <textarea value={String(value ?? "")} onChange={(e) => onChange(e.target.value)} />
+      ) : (
+        <input
+          type={def.type}
+          step={def.type === "number" ? def.step ?? "any" : undefined}
+          value={value === null || value === undefined ? "" : String(value)}
+          onChange={(e) => onChange(def.type === "number" ? (e.target.value === "" ? null : Number(e.target.value)) : e.target.value)}
+        />
+      )}
+    </div>
+  );
+}
+
+function Results({
+  ev,
+  player,
+  cur,
+  padder,
+  setPadder,
+  perApp,
+  setPerApp,
+  maxThresholds,
+  setMaxThresholds,
+  onLog,
+}: {
+  ev: Evaluation;
+  player: PlayerInput;
+  cur: string;
+  padder: boolean;
+  setPadder: (b: boolean) => void;
+  perApp: boolean;
+  setPerApp: (b: boolean) => void;
+  maxThresholds: boolean;
+  setMaxThresholds: (b: boolean) => void;
+  onLog: (offer: DealOffer | null, outcome: string, counter: string, notes: string, custom?: Record<string, number>) => Promise<void>;
+}) {
+  const v = ev.valuation;
+  const target = ev.deal.offers.find((o) => o.tier === "target");
+  const cost = target ? totalCost(player, target.guaranteed) : null;
+
+  return (
+    <>
+      <div className="panel">
+        <h2>Valuation</h2>
+        <div className="grid cols-4" style={{ marginBottom: 12 }}>
+          <div className="stat">
+            <span className="k">FM value (mid)</span>
+            <span className="v">{money(v.baseValue, cur)}</span>
+          </div>
+          <div className="stat">
+            <span className="k">AI will want</span>
+            <span className="v big" style={{ color: "var(--accent-2)" }}>
+              {money(v.expected, cur)}
+            </span>
+          </div>
+          <div className="stat">
+            <span className="k">Likely range</span>
+            <span className="v">
+              {money(v.bandLow, cur)} – {money(v.bandHigh, cur)}
+            </span>
+          </div>
+          <div className="stat">
+            <span className="k">Walk away above</span>
+            <span className="v">{money(v.walkAway, cur)}</span>
+          </div>
+        </div>
+        <table>
+          <tbody>
+            {v.factors.map((f, i) => (
+              <tr key={i}>
+                <td>{f.label}</td>
+                <td className="num">×{f.multiplier}</td>
+              </tr>
+            ))}
+            <tr>
+              <td>
+                Calibration <span className="muted small">({v.calibrationSource})</span>
+              </td>
+              <td className="num">×{v.calibration}</td>
+            </tr>
+          </tbody>
+        </table>
+        {v.flags.length > 0 && (
+          <>
+            <div className="divider" />
+            <ul className="flags">
+              {v.flags.map((f, i) => (
+                <li key={i}>{f}</li>
+              ))}
+            </ul>
+          </>
+        )}
+        {cost && (
+          <p className="muted small" style={{ marginBottom: 0 }}>
+            Total cost at target (guaranteed fee + {cost.years}y wages{player.agentFee ? " + agent fee" : ""}): <b>{money(cost.total, cur)}</b>{" "}
+            – wages {money(cost.wages, cur)}.
+          </p>
+        )}
+      </div>
+
+      <div className="panel">
+        <div className="row" style={{ marginBottom: 12 }}>
+          <h2 style={{ margin: 0 }}>Deal structure</h2>
+          <span className="spacer" />
+          <label className="row small" title="Put the appearance and goal clauses at FM's max of 50, so they rarely pay out.">
+            <input type="checkbox" checked={maxThresholds} onChange={(e) => setMaxThresholds(e.target.checked)} /> Max thresholds (50)
+          </label>
+          <label className="row small" title="A small fee for each of her first league games. Small clubs ask for it on youngsters; untick it if they don't.">
+            <input type="checkbox" checked={perApp} onChange={(e) => setPerApp(e.target.checked)} /> Per-appearance fee
+          </label>
+          <label className="row small">
+            <input type="checkbox" checked={padder} onChange={(e) => setPadder(e.target.checked)} /> Headline padder clause
+          </label>
+        </div>
+        <div className="grid cols-3">
+          {ev.deal.offers.map((o) => (
+            <OfferCard key={o.tier} o={o} cur={cur} onLog={onLog} />
+          ))}
+        </div>
+        <ul className="notes" style={{ marginTop: 12 }}>
+          {ev.deal.notes.map((n, i) => (
+            <li key={i}>{n}</li>
+          ))}
+        </ul>
+      </div>
+
+      <CustomBid cur={cur} onLog={onLog} />
+    </>
+  );
+}
+
+function OfferCard({ o, cur, onLog }: { o: DealOffer; cur: string; onLog: (offer: DealOffer, outcome: string, counter: string, notes: string) => Promise<void> }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className={`offer ${o.tier}`}>
+      <div className="tier">{o.tier === "max" ? "Max (walk away)" : o.tier}</div>
+      <div className="big" style={{ fontSize: 22 }}>{money(o.headline, cur)}</div>
+      <div className="muted small">headline · {money(o.guaranteed, cur)} guaranteed</div>
+      <div className="divider" />
+      <div className="line">
+        <span>Up front</span>
+        <span>{money(o.upfront, cur)}</span>
+      </div>
+      {o.instalments > 0 && (
+        <div className="line">
+          <span>Instalments ({o.instalmentMonths}m)</span>
+          <span>{money(o.instalments, cur)}</span>
+        </div>
+      )}
+      {o.clauses.map((c, i) => (
+        <div className="line" key={i}>
+          <span>
+            {c.label}
+            {clauseDetail(c, cur)} <span className={`pill ${c.likelihood}`}>{c.likelihood}</span>
+          </span>
+          <span>{money(c.amount, cur)}</span>
+        </div>
+      ))}
+      <div className="line">
+        <span>Sell-on</span>
+        <span>{o.sellOnPct}%</span>
+      </div>
+      <div className="muted small">Model thinks AI credits this as {money(o.perceived, cur)}</div>
+      {!open ? (
+        <button className="small" onClick={() => setOpen(true)}>
+          Log this bid
+        </button>
+      ) : (
+        <LogForm cur={cur} onCancel={() => setOpen(false)} onSubmit={async (out, c, n) => { await onLog(o, out, c, n); setOpen(false); }} />
+      )}
+    </div>
+  );
+}
+
+function LogForm({ onSubmit, onCancel, cur }: { onSubmit: (outcome: string, counter: string, notes: string) => Promise<void>; onCancel: () => void; cur: string }) {
+  const [outcome, setOutcome] = useState("accepted");
+  const [counter, setCounter] = useState("");
+  const [notes, setNotes] = useState("");
+  const [err, setErr] = useState("");
+  const [done, setDone] = useState(false);
+  if (done) return <div className="status ok">Logged.</div>;
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+      <select value={outcome} onChange={(e) => setOutcome(e.target.value)}>
+        <option value="accepted">Accepted</option>
+        <option value="rejected">Rejected</option>
+        <option value="countered">Countered</option>
+        <option value="considering">Needs more time to consider</option>
+      </select>
+      {outcome === "countered" && <input placeholder={`Their counter, total fee (e.g. ${cur}1.2M)`} value={counter} onChange={(e) => setCounter(e.target.value)} />}
+      <input placeholder="Notes (optional)" value={notes} onChange={(e) => setNotes(e.target.value)} />
+      {err && <div className="status err">{err}</div>}
+      <div className="row">
+        <button
+          className="small primary"
+          onClick={async () => {
+            try {
+              await onSubmit(outcome, counter, notes);
+              setDone(true);
+            } catch (e) {
+              setErr((e as Error).message);
+            }
+          }}
+        >
+          Save
+        </button>
+        <button className="small" onClick={onCancel}>
+          Cancel
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function CustomBid({ cur, onLog }: { cur: string; onLog: (offer: null, outcome: string, counter: string, notes: string, custom: Record<string, number>) => Promise<void> }) {
+  const [c, setC] = useState({ upfront: "", instalments: "", addons: "", sellOnPct: "" });
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="panel">
+      <div className="row">
+        <h2 style={{ margin: 0 }}>Log a different bid</h2>
+        <span className="spacer" />
+        {!open && (
+          <button className="small" onClick={() => setOpen(true)}>
+            Open
+          </button>
+        )}
+      </div>
+      {open && (
+        <>
+          <p className="muted small">For when you went off-script. Still gets the full player snapshot so it counts towards tuning.</p>
+          <div className="fields" style={{ marginBottom: 10 }}>
+            {(["upfront", "instalments", "addons", "sellOnPct"] as const).map((k) => (
+              <div className="field" key={k}>
+                <label>{k === "sellOnPct" ? "Sell-on %" : k === "addons" ? `Add-ons total (${cur})` : `${k} (${cur})`}</label>
+                <input type="number" value={c[k]} onChange={(e) => setC({ ...c, [k]: e.target.value })} />
+              </div>
+            ))}
+          </div>
+          <LogForm
+            cur={cur}
+            onCancel={() => setOpen(false)}
+            onSubmit={(out, counter, notes) =>
+              onLog(null, out, counter, notes, {
+                upfront: Number(c.upfront) || 0,
+                instalments: Number(c.instalments) || 0,
+                addons: Number(c.addons) || 0,
+                sellOnPct: Number(c.sellOnPct) || 0,
+              })
+            }
+          />
+        </>
+      )}
+    </div>
+  );
+}

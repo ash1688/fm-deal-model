@@ -1,0 +1,29 @@
+import { BidScope, getAssumptions, getModelConfig, listBids } from "./db";
+import { leagueCalibration } from "./engine/calibration";
+import { adviseDeal, DealOptions } from "./engine/deal";
+import { valuePlayer } from "./engine/valuation";
+import { DealAdvice, PlayerInput, Valuation } from "./types";
+
+export interface Evaluation {
+  valuation: Valuation;
+  deal: DealAdvice;
+  currency: string;
+}
+
+/**
+ * Price a player and build the offers. `scope` picks which bids calibrate the league multiplier:
+ * the real log by default, or only the DOF test's own bids when pricing for the test, so what
+ * was bid before the test never leaks into it and the test never tunes the real save.
+ */
+export function evaluate(
+  p: PlayerInput,
+  opts: DealOptions = { includePadder: false, includePerApp: false, maxThresholds: false },
+  scope: BidScope = "real",
+): Evaluation {
+  const cfg = getModelConfig();
+  const a = getAssumptions();
+  const cal = leagueCalibration(p.league, listBids(undefined, scope), cfg);
+  const valuation = valuePlayer(p, cfg, cal);
+  const deal = adviseDeal(p, valuation, a, opts);
+  return { valuation, deal, currency: a.currency };
+}

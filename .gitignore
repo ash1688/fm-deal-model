@@ -1,0 +1,8 @@
+node_modules
+.next
+data/*.db*
+.env.local
+next-env.d.ts
+data/active-save.json
+tsconfig.tsbuildinfo
+.claude/settings.local.json
