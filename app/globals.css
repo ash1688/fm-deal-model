@@ -184,4 +184,5 @@ td.bad { color: var(--bad); }
 .steam-shot.on { border-color: var(--accent); }
 .steam-shot:hover:not(:disabled) { border-color: var(--accent-2); }
 .steam-when { position: absolute; left: 0; right: 0; bottom: 0; font-size: 10px; padding: 1px 4px; background: rgba(0, 0, 0, 0.6); color: var(--text); text-align: left; }
+.steam-src { margin-right: 4px; padding: 0 3px; border-radius: 3px; background: var(--accent); color: #fff; }
 .steam-tick { position: absolute; top: 3px; right: 3px; font-size: 11px; line-height: 16px; width: 16px; border-radius: 8px; background: var(--accent); color: #fff; }

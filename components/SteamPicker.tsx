@@ -3,10 +3,11 @@
 import { useEffect, useState } from "react";
 
 /**
- * A "Steam" button that opens a strip of the newest Football Manager screenshots straight from Steam's
- * folder on this PC, so nobody has to find them in Explorer. The server does the reading
+ * A "Recent" button that opens a strip of the newest screenshots straight from this PC: Football Manager
+ * shots from Steam's folder plus Snipping Tool captures from Windows' Screenshots folder, so nobody has
+ * to find them in Explorer. The server does the reading
  * (lib/steamShots.ts); this only shows thumbnails and turns the chosen ones into Files for the
- * normal upload path. The button stays hidden when the server found no Steam folder, e.g. when the
+ * normal upload path. The button stays hidden when the server found neither folder, e.g. when the
  * app is hosted on another machine.
  */
 
@@ -15,6 +16,7 @@ interface Shot {
   name: string;
   takenAt: string;
   size: number;
+  source: "steam" | "windows";
 }
 
 interface Listing {
@@ -36,7 +38,7 @@ function steamAvailable(): Promise<boolean> {
 
 async function fetchListing(): Promise<Listing> {
   const r = await fetch("/api/steam-shots", { cache: "no-store" });
-  if (!r.ok) throw new Error("Couldn't read the Steam screenshot folder.");
+  if (!r.ok) throw new Error("Couldn't read the screenshot folders.");
   return r.json();
 }
 
@@ -133,14 +135,14 @@ export default function SteamPicker({
     <>
       <button
         className="small"
-        title="Pick from your Steam screenshots"
+        title="Pick from your recent Steam and Snipping Tool screenshots"
         onClick={(e) => {
           e.stopPropagation();
           if (open) setOpen(false);
           else show();
         }}
       >
-        Steam
+        Recent
       </button>
       {open && (
         <div className="steam-strip" onClick={(e) => e.stopPropagation()}>
@@ -156,8 +158,10 @@ export default function SteamPicker({
               Close
             </button>
           </div>
-          {shots === null && <div className="small muted">Reading Steam folder…</div>}
-          {shots && !shots.length && !err && <div className="small muted">No screenshots in the Steam folder yet. Take one in FM with F12.</div>}
+          {shots === null && <div className="small muted">Reading screenshot folders…</div>}
+          {shots && !shots.length && !err && (
+            <div className="small muted">No screenshots yet. Take one in FM with F12, or snip with Win+Shift+S.</div>
+          )}
           {shots && shots.length > 0 && (
             <div className="steam-grid">
               {shots.map((s) => {
@@ -173,7 +177,10 @@ export default function SteamPicker({
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={`/api/steam-shots?file=${encodeURIComponent(s.key)}&thumb=1`} alt={s.name} loading="lazy" />
-                    <span className="steam-when">{when(s.takenAt)}</span>
+                    <span className="steam-when">
+                      {s.source === "windows" && <span className="steam-src">Snip</span>}
+                      {when(s.takenAt)}
+                    </span>
                     {on && <span className="steam-tick">✓</span>}
                   </button>
                 );

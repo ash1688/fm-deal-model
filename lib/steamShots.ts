@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -10,10 +11,17 @@ import { dbPathFor } from "./saves";
  * PC as Steam the server can read that folder directly, so the user picks shots from a strip of
  * thumbnails inside the app instead of hunting through Explorer. A browser file dialog can't be
  * pointed at a folder, which is why this lives on the server.
+ *
+ * Windows' own Screenshots folder (where Snipping Tool and Win+PrtScn save) is read too, so a snip
+ * shows up in the same strip as an F12 Steam shot.
  */
 
-/** Football Manager releases, newest first. Any of them found on the machine is listed. */
-const FM_APP_IDS = ["3551340", "2252570", "1904540", "1569040", "1263850"]; // FM26, FM24, FM23, FM22, FM21
+/**
+ * Known Football Manager app ids, used when a game's install manifest is gone (uninstalled but its
+ * screenshots remain). Anything else is recognised by its Steam name, so a new release needs no change here.
+ */
+const KNOWN_FM_APP_IDS = new Set(["4530370", "3551340", "2252570", "1904540", "1569040", "1263850"]); // FM27, FM26, FM24, FM23, FM22, FM21
+const FM_NAME = /^football manager/i;
 
 /** A folder override lives next to the databases, like the active save, so it survives restarts and applies to both saves. */
 const CONFIG_PATH = path.join(path.dirname(dbPathFor("women")), "steam-shots.json");
@@ -25,6 +33,7 @@ export interface SteamShot {
   /** When the shot was taken, ISO string. From the file name when it is Steam's timestamp, else the file's mtime. */
   takenAt: string;
   size: number;
+  source: "steam" | "windows";
 }
 
 export interface SteamShotsInfo {
@@ -32,8 +41,10 @@ export interface SteamShotsInfo {
   configured: string;
   /** Folders being read right now. */
   folders: string[];
-  /** Folders detection found, whether or not an override is set. */
+  /** Steam folders detection found, whether or not an override is set. */
   detected: string[];
+  /** Windows Screenshots folders found. Always read; the Steam override doesn't replace them. */
+  windows: string[];
 }
 
 export function getConfiguredFolder(): string {
@@ -59,6 +70,7 @@ export function setConfiguredFolder(folder: string) {
   }
   fs.mkdirSync(path.dirname(CONFIG_PATH), { recursive: true });
   fs.writeFileSync(CONFIG_PATH, JSON.stringify({ folder: trimmed }));
+  detectCache = null;
 }
 
 /** Where Steam might be installed on this machine. Missing ones are skipped. */
@@ -87,10 +99,37 @@ function exists(p: string): boolean {
   }
 }
 
+/** Every Steam library on this machine: the install folder plus any listed in libraryfolders.vdf. */
+function libraries(root: string): string[] {
+  const out = [path.join(root, "steamapps")];
+  try {
+    const vdf = fs.readFileSync(path.join(root, "steamapps", "libraryfolders.vdf"), "utf8");
+    for (const m of vdf.matchAll(/"path"\s+"([^"]+)"/g)) out.push(path.join(m[1].replace(/\\\\/g, "\\"), "steamapps")); // VDF doubles backslashes
+  } catch {
+    // No extra libraries.
+  }
+  return Array.from(new Set(out));
+}
+
+/** A game's name from its install manifest, "" if it isn't installed in any library. */
+function appName(libs: string[], appId: string): string {
+  for (const lib of libs) {
+    try {
+      const acf = fs.readFileSync(path.join(lib, `appmanifest_${appId}.acf`), "utf8");
+      const m = /"name"\s+"([^"]*)"/.exec(acf);
+      if (m) return m[1];
+    } catch {
+      // Not in this library.
+    }
+  }
+  return "";
+}
+
 /** Every Football Manager screenshot folder under every Steam account on this machine. */
 export function detectFolders(): string[] {
   const out: string[] = [];
   for (const root of steamRoots()) {
+    const libs = libraries(root);
     const userdata = path.join(root, "userdata");
     let accounts: string[] = [];
     try {
@@ -99,27 +138,83 @@ export function detectFolders(): string[] {
       continue;
     }
     for (const account of accounts) {
-      for (const appId of FM_APP_IDS) {
-        const dir = path.join(userdata, account, "760", "remote", appId, "screenshots");
-        if (exists(dir)) out.push(dir);
+      const remote = path.join(userdata, account, "760", "remote");
+      let appIds: string[] = [];
+      try {
+        appIds = fs.readdirSync(remote).filter((n) => /^\d+$/.test(n));
+      } catch {
+        continue;
+      }
+      for (const appId of appIds) {
+        const dir = path.join(remote, appId, "screenshots");
+        if (!exists(dir)) continue;
+        if (KNOWN_FM_APP_IDS.has(appId) || FM_NAME.test(appName(libs, appId))) out.push(dir);
       }
     }
   }
   return out;
 }
 
+/** Where Snipping Tool / Win+PrtScn save: Pictures\Screenshots, locally, in OneDrive, or wherever Pictures is redirected. */
+export function detectWindowsFolders(): string[] {
+  if (process.platform !== "win32") return [];
+  const home = os.homedir();
+  const pictures = [path.join(home, "Pictures"), process.env.OneDrive && path.join(process.env.OneDrive, "Pictures"), registryPictures()];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const pic of pictures) {
+    if (!pic) continue;
+    const dir = path.join(pic, "Screenshots");
+    const k = dir.toLowerCase();
+    if (seen.has(k) || !exists(dir)) continue;
+    seen.add(k);
+    out.push(dir);
+  }
+  return out;
+}
+
+/** The Pictures folder as Explorer sees it (it may be moved to another drive). */
+function registryPictures(): string {
+  try {
+    const outText = execFileSync(
+      "reg",
+      ["query", "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\User Shell Folders", "/v", "My Pictures"],
+      { encoding: "utf8", timeout: 2000, windowsHide: true },
+    );
+    const m = /My Pictures\s+REG_(?:EXPAND_)?SZ\s+(.+)/.exec(outText);
+    if (!m) return "";
+    return m[1].trim().replace(/%([^%]+)%/g, (all, name: string) => process.env[name] ?? all);
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * Detection walks Steam libraries and asks the registry, and every thumbnail request resolves its file
+ * through it, so keep the answer for a short while. New folders show up within half a minute.
+ */
+let detectCache: { at: number; steam: string[]; windows: string[] } | null = null;
+function detected(): { steam: string[]; windows: string[] } {
+  if (!detectCache || Date.now() - detectCache.at > 30_000) {
+    detectCache = { at: Date.now(), steam: detectFolders(), windows: detectWindowsFolders() };
+  }
+  return detectCache;
+}
+
 export function getInfo(): SteamShotsInfo {
   const configured = getConfiguredFolder();
-  const detected = detectFolders();
-  const folders = configured ? (exists(configured) ? [configured] : []) : detected;
-  return { configured, folders, detected };
+  const found = detected();
+  const steam = configured ? (exists(configured) ? [configured] : []) : found.steam;
+  return { configured, folders: [...steam, ...found.windows], detected: found.steam, windows: found.windows };
 }
 
 const IMAGE_NAME = /^[\w.\- ()]+\.(jpe?g|png)$/i;
 
 /** Newest first, across every folder being read. */
 export function listShots(limit = 30): SteamShot[] {
-  const folders = getInfo().folders;
+  const info = getInfo();
+  const folders = info.folders;
+  const steamCount = info.folders.length - info.windows.length;
   const all: SteamShot[] = [];
   folders.forEach((dir, idx) => {
     let names: string[] = [];
@@ -137,7 +232,7 @@ export function listShots(limit = 30): SteamShot[] {
         continue;
       }
       if (!stat.isFile()) continue;
-      all.push({ key: `${idx}/${name}`, name, takenAt: takenAt(name, stat), size: stat.size });
+      all.push({ key: `${idx}/${name}`, name, takenAt: takenAt(name, stat), size: stat.size, source: idx < steamCount ? "steam" : "windows" });
     }
   });
   all.sort((a, b) => (a.takenAt < b.takenAt ? 1 : a.takenAt > b.takenAt ? -1 : 0));

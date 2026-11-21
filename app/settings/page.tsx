@@ -9,7 +9,7 @@ type SettingsData = {
   model: ModelConfig;
   defaults: { assumptions: Assumptions; model: ModelConfig };
   keys: { anthropic: boolean; openaiCompat: boolean };
-  steam: { configured: string; folders: string[]; detected: string[] };
+  steam: { configured: string; folders: string[]; detected: string[]; windows: string[] };
 };
 
 const PRESETS: { label: string; ai: AISettings }[] = [
@@ -133,22 +133,30 @@ export default function SettingsPage() {
       </div>
 
       <div className="panel">
-        <h2>Steam screenshots</h2>
+        <h2>Recent screenshots</h2>
         <p className="muted small" style={{ marginTop: 0 }}>
-          When this app runs on the same PC as Steam, every screenshot slot gets a <b>Steam</b> button that lists your newest Football
-          Manager screenshots so you can pick them without opening Explorer. The folder is found automatically; only fill this in if
-          Steam lives somewhere unusual or you save screenshots elsewhere.
+          Every screenshot slot has a <b>Recent</b> button that lists your newest Football Manager screenshots from Steam (F12) and your
+          Snipping Tool captures (Win+Shift+S), so you can pick them without opening Explorer. Both folders are found automatically; only
+          fill in the Steam folder if Steam lives somewhere unusual or you save its screenshots elsewhere.
         </p>
         {s.steam.detected.length > 0 ? (
           <p className="small muted">
-            Found: {s.steam.detected.map((f) => <code key={f} style={{ display: "block" }}>{f}</code>)}
+            Steam: {s.steam.detected.map((f) => <code key={f} style={{ display: "block" }}>{f}</code>)}
           </p>
         ) : (
-          <p className="small muted">No Steam screenshot folder was found on this machine{s.steam.configured ? "" : ", so the Steam button is hidden"}.</p>
+          <p className="small muted">No Steam screenshot folder was found on this machine.</p>
         )}
+        {s.steam.windows.length > 0 ? (
+          <p className="small muted">
+            Snipping Tool: {s.steam.windows.map((f) => <code key={f} style={{ display: "block" }}>{f}</code>)}
+          </p>
+        ) : (
+          <p className="small muted">No Windows Screenshots folder was found on this machine.</p>
+        )}
+        {!s.steam.folders.length && <p className="small muted">With no folder found, the Recent button is hidden.</p>}
         <div className="fields">
           <div className="field wide">
-            <label>Screenshot folder (optional)</label>
+            <label>Steam screenshot folder (optional)</label>
             <input
               value={steamFolder}
               placeholder="e.g. C:\Program Files (x86)\Steam\userdata\12345678\760\remote\3551340\screenshots"
@@ -156,8 +164,8 @@ export default function SettingsPage() {
             />
           </div>
         </div>
-        {s.steam.configured && !s.steam.folders.length && (
-          <p className="small" style={{ color: "var(--warn)" }}>The saved folder no longer exists, so the Steam button is hidden.</p>
+        {s.steam.configured && s.steam.folders.length === s.steam.windows.length && (
+          <p className="small" style={{ color: "var(--warn)" }}>The saved Steam folder no longer exists, so Steam shots aren't listed.</p>
         )}
         <div className="row" style={{ marginTop: 12 }}>
           <button className="primary" onClick={() => saveSteamFolder(steamFolder)}>
