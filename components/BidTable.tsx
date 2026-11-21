@@ -95,6 +95,7 @@ export default function BidTable({
               <span className={`pill ${b.outcome}`}>{OUTCOME_LABELS[b.outcome] ?? b.outcome}</span>
               {b.counter_amount ? <span className="small muted"> {money(b.counter_amount, cur)}</span> : null}
               {b.counter_perceived ? <span className="small muted"> (worth {money(b.counter_perceived, cur)})</span> : null}
+              {b.outcome === "countered" && b.counter_accepted ? <span className="pill accepted" style={{ marginLeft: 6 }}>You accepted</span> : null}
               {b.outcome === "countered" && (
                 <button className="small" style={{ marginLeft: 6 }} onClick={() => setCounterFor(counterFor === b.id ? null : b.id)}>
                   {b.counter_detail ? "Counter" : "Add counter details"}

@@ -5,7 +5,7 @@ import { fail, ok } from "@/lib/http";
 import { normaliseCounter } from "@/lib/types";
 
 /**
- * Body: { counter: CounterOffer, save?: boolean }
+ * Body: { counter: CounterOffer, save?: boolean, accepted?: boolean }
  * Prices the club's counter against the bands the bid was made with and says what to do next.
  * With save, the bid is marked countered and the breakdown is stored.
  */
@@ -21,7 +21,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     if (counter.upfront + counter.instalments + counter.addons <= 0) throw new Error("Enter at least the fee from their counter.");
     const prev = { upfront: bid.upfront, instalments: bid.instalments, addons: bid.addons, sellOnPct: bid.sell_on_pct, offer: snap.offer };
     const advice = adviseCounter(counter, snap, prev);
-    if (b.save) saveCounter(bid.id, counter, advice.headline, advice.perceived);
+    if (b.save) saveCounter(bid.id, counter, advice.headline, advice.perceived, b.accepted === true);
     return ok({ counter, advice });
   } catch (e) {
     return fail(e);

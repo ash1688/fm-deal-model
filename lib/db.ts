@@ -115,6 +115,8 @@ function addCounterColumns(d: Database.Database) {
   const cols = new Set((d.prepare("PRAGMA table_info(bids)").all() as { name: string }[]).map((c) => c.name));
   if (!cols.has("counter_perceived")) d.exec("ALTER TABLE bids ADD COLUMN counter_perceived REAL");
   if (!cols.has("counter_detail")) d.exec("ALTER TABLE bids ADD COLUMN counter_detail TEXT");
+  // 1 when you took their counter as it stood. The outcome stays 'countered' so calibration still reads it as their price.
+  if (!cols.has("counter_accepted")) d.exec("ALTER TABLE bids ADD COLUMN counter_accepted INTEGER NOT NULL DEFAULT 0");
 }
 
 /**
@@ -350,12 +352,12 @@ export function updateBidOutcome(id: number, outcome: BidOutcome, counterAmount:
 }
 
 /** Record the club's counter with its full breakdown. Marks the bid as countered. */
-export function saveCounter(id: number, counter: CounterOffer, headline: number, perceived: number) {
+export function saveCounter(id: number, counter: CounterOffer, headline: number, perceived: number, accepted = false) {
   getDb()
     .prepare(
-      "UPDATE bids SET outcome = 'countered', counter_amount = ?, counter_perceived = ?, counter_detail = ? WHERE id = ?",
+      "UPDATE bids SET outcome = 'countered', counter_amount = ?, counter_perceived = ?, counter_detail = ?, counter_accepted = ? WHERE id = ?",
     )
-    .run(headline, perceived, JSON.stringify(counter), id);
+    .run(headline, perceived, JSON.stringify(counter), accepted ? 1 : 0, id);
 }
 
 export function deleteBid(id: number) {

@@ -118,11 +118,11 @@ export default function CounterPanel({ bid, cur, onClose }: { bid: BidRecord; cu
     return () => clearTimeout(t);
   }, [fields, bid.id, hasAmount]);
 
-  async function saveCounter(): Promise<boolean> {
+  async function saveCounter(accepted = false): Promise<boolean> {
     const r = await fetch(`/api/bids/${bid.id}/counter`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ counter: fields, save: true }),
+      body: JSON.stringify({ counter: fields, save: true, accepted }),
     });
     const d = await r.json();
     if (!r.ok) {
@@ -132,9 +132,9 @@ export default function CounterPanel({ bid, cur, onClose }: { bid: BidRecord; cu
     return true;
   }
 
-  async function save() {
+  async function save(accepted = false) {
     setSaving(true);
-    if (await saveCounter()) {
+    if (await saveCounter(accepted)) {
       router.refresh();
       onClose();
     }
@@ -241,7 +241,10 @@ export default function CounterPanel({ bid, cur, onClose }: { bid: BidRecord; cu
           <p style={{ margin: "6px 0" }}>{advice.summary}</p>
           {advice.next && <NextBid o={advice.next} cur={cur} />}
           <div className="row">
-            <button className="primary" disabled={saving} onClick={save}>
+            <button className="primary" disabled={saving} onClick={() => save(true)} title="You took their counter as it stood">
+              I accepted their counter
+            </button>
+            <button disabled={saving} onClick={() => save(false)}>
               Save their counter
             </button>
             {advice.next && (

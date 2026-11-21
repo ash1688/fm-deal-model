@@ -177,6 +177,8 @@ export interface BidRecord {
   counter_amount: number | null; // headline total of their counter
   counter_perceived: number | null; // what their counter is worth, same credits as our bids
   counter_detail: string | null; // JSON CounterOffer
+  /** 1 when you accepted their counter as it stood. */
+  counter_accepted?: number;
   notes: string;
   tier: string;
   snapshot: string; // JSON BidSnapshot
