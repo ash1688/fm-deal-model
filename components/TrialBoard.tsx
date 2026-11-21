@@ -7,6 +7,7 @@ import { clauseDetail, money, parseMoney } from "@/lib/engine/format";
 import { ArmResult, TrialSummary, TrialView, viewTrial } from "@/lib/engine/trial";
 import { BidSnapshot, DealOffer, TrialArmId, TrialBid, TrialOutcome, TrialRecord } from "@/lib/types";
 import { imagesFromClipboard, readClipboardImages, useIsFirefox, usePasteFocus } from "./ShotSlot";
+import SteamPicker from "./SteamPicker";
 
 interface PlayerPick {
   id: number;
@@ -570,6 +571,7 @@ function ShotCapture({
           Pick
           <input type="file" accept="image/*" hidden onChange={(e) => e.target.files?.[0] && take(e.target.files[0])} />
         </label>
+        <SteamPicker multiple={false} onPick={(files) => files[0] && take(files[0])} />
         {shot && (
           <button className="small" onClick={() => read(shot.file)}>
             Read again

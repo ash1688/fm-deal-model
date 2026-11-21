@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ShotSection } from "@/lib/types";
+import SteamPicker from "./SteamPicker";
 
 export interface SlotState {
   files: File[];
@@ -203,6 +204,7 @@ export default function ShotSlot({
           Pick
           <input type="file" accept="image/*" multiple hidden onChange={(e) => take(Array.from(e.target.files || []))} />
         </label>
+        <SteamPicker multiple onOpen={onSelect} onPick={take} />
         <button
           className="small"
           disabled={!state.files.length || state.status === "busy" || !aiEnabled}

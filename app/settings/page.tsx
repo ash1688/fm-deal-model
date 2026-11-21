@@ -9,6 +9,7 @@ type SettingsData = {
   model: ModelConfig;
   defaults: { assumptions: Assumptions; model: ModelConfig };
   keys: { anthropic: boolean; openaiCompat: boolean };
+  steam: { configured: string; folders: string[]; detected: string[] };
 };
 
 const PRESETS: { label: string; ai: AISettings }[] = [
@@ -23,6 +24,7 @@ export default function SettingsPage() {
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
   const [modelJson, setModelJson] = useState("");
+  const [steamFolder, setSteamFolder] = useState("");
 
   useEffect(() => {
     fetch("/api/settings")
@@ -30,17 +32,27 @@ export default function SettingsPage() {
       .then((d: SettingsData) => {
         setS(d);
         setModelJson(JSON.stringify(d.model, null, 2));
+        setSteamFolder(d.steam.configured);
       });
   }, []);
 
   if (!s) return <p className="muted">Loading…</p>;
 
-  async function save(body: Partial<SettingsData>) {
+  async function save(body: Partial<SettingsData> & { steamFolder?: string }) {
     setErr("");
     const r = await fetch("/api/settings", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     if (!r.ok) return setErr((await r.json()).error);
     setMsg("Saved.");
     setTimeout(() => setMsg(""), 2000);
+    return true;
+  }
+
+  /** The folder is checked server-side, so re-read what the server now sees. */
+  async function saveSteamFolder(folder: string) {
+    if (!(await save({ steamFolder: folder }))) return;
+    const d: SettingsData = await (await fetch("/api/settings")).json();
+    setS((cur) => (cur ? { ...cur, steam: d.steam } : cur));
+    setSteamFolder(d.steam.configured);
   }
 
   async function test() {
@@ -116,6 +128,43 @@ export default function SettingsPage() {
           </button>
           <button onClick={test} disabled={s.ai.provider === "none"}>
             Test connection
+          </button>
+        </div>
+      </div>
+
+      <div className="panel">
+        <h2>Steam screenshots</h2>
+        <p className="muted small" style={{ marginTop: 0 }}>
+          When this app runs on the same PC as Steam, every screenshot slot gets a <b>Steam</b> button that lists your newest Football
+          Manager screenshots so you can pick them without opening Explorer. The folder is found automatically; only fill this in if
+          Steam lives somewhere unusual or you save screenshots elsewhere.
+        </p>
+        {s.steam.detected.length > 0 ? (
+          <p className="small muted">
+            Found: {s.steam.detected.map((f) => <code key={f} style={{ display: "block" }}>{f}</code>)}
+          </p>
+        ) : (
+          <p className="small muted">No Steam screenshot folder was found on this machine{s.steam.configured ? "" : ", so the Steam button is hidden"}.</p>
+        )}
+        <div className="fields">
+          <div className="field wide">
+            <label>Screenshot folder (optional)</label>
+            <input
+              value={steamFolder}
+              placeholder="e.g. C:\Program Files (x86)\Steam\userdata\12345678\760\remote\3551340\screenshots"
+              onChange={(e) => setSteamFolder(e.target.value)}
+            />
+          </div>
+        </div>
+        {s.steam.configured && !s.steam.folders.length && (
+          <p className="small" style={{ color: "var(--warn)" }}>The saved folder no longer exists, so the Steam button is hidden.</p>
+        )}
+        <div className="row" style={{ marginTop: 12 }}>
+          <button className="primary" onClick={() => saveSteamFolder(steamFolder)}>
+            Save folder
+          </button>
+          <button onClick={() => saveSteamFolder("")} disabled={!s.steam.configured && !steamFolder}>
+            Use automatic
           </button>
         </div>
       </div>

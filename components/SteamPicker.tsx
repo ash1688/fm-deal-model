@@ -1,0 +1,198 @@
+"use client";
+
+import { useEffect, useState } from "react";
+
+/**
+ * A "Steam" button that opens a strip of the newest Football Manager screenshots straight from Steam's
+ * folder on this PC, so nobody has to find them in Explorer. The server does the reading
+ * (lib/steamShots.ts); this only shows thumbnails and turns the chosen ones into Files for the
+ * normal upload path. The button stays hidden when the server found no Steam folder, e.g. when the
+ * app is hosted on another machine.
+ */
+
+interface Shot {
+  key: string;
+  name: string;
+  takenAt: string;
+  size: number;
+}
+
+interface Listing {
+  available: boolean;
+  shots: Shot[];
+}
+
+/** One probe per page load shared by every slot, so four cards don't ask four times. */
+let probe: Promise<boolean> | null = null;
+function steamAvailable(): Promise<boolean> {
+  if (!probe) {
+    probe = fetch("/api/steam-shots")
+      .then((r) => (r.ok ? r.json() : { available: false }))
+      .then((d: Listing) => !!d.available)
+      .catch(() => false);
+  }
+  return probe;
+}
+
+async function fetchListing(): Promise<Listing> {
+  const r = await fetch("/api/steam-shots", { cache: "no-store" });
+  if (!r.ok) throw new Error("Couldn't read the Steam screenshot folder.");
+  return r.json();
+}
+
+async function toFile(shot: Shot): Promise<File> {
+  const r = await fetch(`/api/steam-shots?file=${encodeURIComponent(shot.key)}`);
+  if (!r.ok) throw new Error(`Couldn't load ${shot.name}.`);
+  const blob = await r.blob();
+  return new File([blob], shot.name, { type: blob.type || "image/jpeg" });
+}
+
+function when(iso: string): string {
+  const d = new Date(iso);
+  const today = new Date();
+  const sameDay = d.toDateString() === today.toDateString();
+  const time = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return sameDay ? time : `${d.toLocaleDateString([], { day: "numeric", month: "short" })} ${time}`;
+}
+
+export default function SteamPicker({
+  multiple,
+  onPick,
+  onOpen,
+}: {
+  /** Shot slots take several at once; the counter and trial panels take one. */
+  multiple: boolean;
+  onPick: (files: File[]) => void;
+  /** Fired when the strip opens, so a slot can mark itself as the target. */
+  onOpen?: () => void;
+}) {
+  const [available, setAvailable] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [shots, setShots] = useState<Shot[] | null>(null);
+  const [chosen, setChosen] = useState<Set<string>>(new Set());
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+
+  useEffect(() => {
+    let live = true;
+    steamAvailable().then((ok) => live && setAvailable(ok));
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  async function load() {
+    setErr("");
+    setShots(null);
+    try {
+      const d = await fetchListing();
+      setShots(d.shots);
+    } catch (e) {
+      setErr((e as Error).message);
+      setShots([]);
+    }
+  }
+
+  function show() {
+    onOpen?.();
+    setOpen(true);
+    setChosen(new Set());
+    load();
+  }
+
+  async function deliver(list: Shot[]) {
+    if (!list.length) return;
+    setBusy(true);
+    setErr("");
+    try {
+      const files = await Promise.all(list.map(toFile));
+      onPick(files);
+      setOpen(false);
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function toggle(shot: Shot) {
+    if (!multiple) return deliver([shot]);
+    setChosen((cur) => {
+      const next = new Set(cur);
+      if (next.has(shot.key)) next.delete(shot.key);
+      else next.add(shot.key);
+      return next;
+    });
+  }
+
+  if (!available) return null;
+
+  const picked = (shots || []).filter((s) => chosen.has(s.key));
+
+  return (
+    <>
+      <button
+        className="small"
+        title="Pick from your Steam screenshots"
+        onClick={(e) => {
+          e.stopPropagation();
+          if (open) setOpen(false);
+          else show();
+        }}
+      >
+        Steam
+      </button>
+      {open && (
+        <div className="steam-strip" onClick={(e) => e.stopPropagation()}>
+          <div className="row">
+            <span className="small muted">
+              {multiple ? "Click the shots you want, newest first." : "Click a shot, newest first."}
+            </span>
+            <span className="spacer" />
+            <button className="small" onClick={load} disabled={shots === null}>
+              Refresh
+            </button>
+            <button className="small" onClick={() => setOpen(false)}>
+              Close
+            </button>
+          </div>
+          {shots === null && <div className="small muted">Reading Steam folder…</div>}
+          {shots && !shots.length && !err && <div className="small muted">No screenshots in the Steam folder yet. Take one in FM with F12.</div>}
+          {shots && shots.length > 0 && (
+            <div className="steam-grid">
+              {shots.map((s) => {
+                const on = chosen.has(s.key);
+                return (
+                  <button
+                    key={s.key}
+                    type="button"
+                    className={`steam-shot${on ? " on" : ""}`}
+                    title={s.name}
+                    disabled={busy}
+                    onClick={() => toggle(s)}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={`/api/steam-shots?file=${encodeURIComponent(s.key)}&thumb=1`} alt={s.name} loading="lazy" />
+                    <span className="steam-when">{when(s.takenAt)}</span>
+                    {on && <span className="steam-tick">✓</span>}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {multiple && shots && shots.length > 0 && (
+            <div className="row" style={{ marginTop: 8 }}>
+              <button className="primary small" disabled={!picked.length || busy} onClick={() => deliver(picked)}>
+                {busy ? "Adding…" : picked.length ? `Add ${picked.length} shot${picked.length === 1 ? "" : "s"}` : "Add"}
+              </button>
+              <button className="small" disabled={!picked.length || busy} onClick={() => setChosen(new Set())}>
+                None
+              </button>
+            </div>
+          )}
+          {err && <div className="status err">{err}</div>}
+        </div>
+      )}
+    </>
+  );
+}

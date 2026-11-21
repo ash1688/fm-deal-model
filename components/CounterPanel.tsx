@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { clauseDetail, money, parseMoney } from "@/lib/engine/format";
 import { BidRecord, CounterAdvice, CounterOffer, DealOffer } from "@/lib/types";
 import { imagesFromClipboard, readClipboardImages, useIsFirefox } from "./ShotSlot";
+import SteamPicker from "./SteamPicker";
 
 type Fields = Record<"upfront" | "instalments" | "instalmentMonths" | "addons" | "sellOnPct", string>;
 
@@ -201,6 +202,7 @@ export default function CounterPanel({ bid, cur, onClose }: { bid: BidRecord; cu
           Pick
           <input type="file" accept="image/*" hidden onChange={(e) => e.target.files?.[0] && take(e.target.files[0])} />
         </label>
+        <SteamPicker multiple={false} onPick={(files) => files[0] && take(files[0])} />
         {shot && (
           <button className="small" onClick={() => read(shot.file)}>
             Read again

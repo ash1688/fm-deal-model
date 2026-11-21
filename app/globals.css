@@ -172,3 +172,16 @@ td.good { color: var(--good); }
 td.bad { color: var(--bad); }
 .pill.test { color: var(--accent-2); border-color: var(--accent-2); }
 .pill-btn { margin-left: 6px; background: transparent; cursor: pointer; }
+
+/* Steam screenshot strip: sits inside a button row, so it takes a full line of its own. */
+.steam-strip {
+  flex-basis: 100%; width: 100%; margin-top: 6px; padding: 8px;
+  background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; cursor: default;
+}
+.steam-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 6px; margin-top: 6px; max-height: 260px; overflow-y: auto; }
+.steam-shot { position: relative; padding: 0; border: 2px solid transparent; border-radius: 4px; overflow: hidden; background: var(--bg); }
+.steam-shot img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
+.steam-shot.on { border-color: var(--accent); }
+.steam-shot:hover:not(:disabled) { border-color: var(--accent-2); }
+.steam-when { position: absolute; left: 0; right: 0; bottom: 0; font-size: 10px; padding: 1px 4px; background: rgba(0, 0, 0, 0.6); color: var(--text); text-align: left; }
+.steam-tick { position: absolute; top: 3px; right: 3px; font-size: 11px; line-height: 16px; width: 16px; border-radius: 8px; background: var(--accent); color: #fff; }
