@@ -8,22 +8,31 @@ export function clauseDetail(c: Clause, currency = "£"): string {
   return ` (${c.threshold} ${unit})`;
 }
 
-/** Round to numbers that look like real FM bids. */
+/**
+ * The steps FM's offer boxes move in, checked in game: from `from` upward the
+ * box goes up by `step`. Highest tier first.
+ */
+const FM_STEPS: { from: number; step: number }[] = [
+  { from: 50_000_000, step: 1_000_000 },
+  { from: 20_000_000, step: 500_000 },
+  { from: 5_000_000, step: 250_000 },
+  { from: 1_000_000, step: 100_000 },
+  { from: 250_000, step: 25_000 },
+  { from: 100_000, step: 5_000 },
+  { from: 50_000, step: 1_000 },
+  { from: 20_000, step: 500 },
+  { from: 5_000, step: 250 },
+  { from: 1_000, step: 100 },
+  { from: 500, step: 25 },
+  { from: 100, step: 10 },
+  { from: 10, step: 5 },
+  { from: 0, step: 1 },
+];
+
+/** Round to the nearest amount FM lets you type (halfway rounds up). */
 export function nice(n: number): number {
   if (!Number.isFinite(n) || n <= 0) return 0;
-  const step = n < 10_000 ? 500 : n < 100_000 ? 1_000 : n < 1_000_000 ? 5_000 : n < 10_000_000 ? 50_000 : 250_000;
-  return Math.round(n / step) * step;
-}
-
-/**
- * Round an instalment total to the steps FM's instalment box moves in:
- * 5K above 100K, 25K above 250K, 100K above 1M, 250K above 10M.
- * Below 100K FM's steps aren't confirmed, so it keeps the general rounding.
- */
-export function niceInstalment(n: number): number {
-  if (!Number.isFinite(n) || n <= 0) return 0;
-  if (n < 100_000) return nice(n);
-  const step = n < 250_000 ? 5_000 : n < 1_000_000 ? 25_000 : n < 10_000_000 ? 100_000 : 250_000;
+  const { step } = FM_STEPS.find((t) => n >= t.from)!;
   return Math.round(n / step) * step;
 }
 
@@ -37,7 +46,8 @@ export function money(n: number | null | undefined, currency = "£"): string {
 }
 
 function trim(x: number): string {
-  return x >= 100 ? x.toFixed(0) : x >= 10 ? x.toFixed(1).replace(/\.0$/, "") : x.toFixed(2).replace(/\.?0+$/, "");
+  // Two decimals below 100 so FM steps like £11.25M or £12.25K show exactly.
+  return x >= 100 ? x.toFixed(0) : x.toFixed(2).replace(/\.?0+$/, "");
 }
 
 /** Parse FM money strings: "£45K", "£1.2M", "€500", "£45K - £60K", "Not for sale". */

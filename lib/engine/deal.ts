@@ -1,5 +1,5 @@
 import { Assumptions, BidSnapshot, Clause, ClauseKind, CounterAdvice, CounterOffer, DealAdvice, DealOffer, PlayerInput, Valuation } from "../types";
-import { money, nice, niceInstalment } from "./format";
+import { money, nice } from "./format";
 
 export interface DealOptions {
   includePadder: boolean; // unreachable kicker to inflate the headline figure
@@ -173,7 +173,7 @@ function buildOffer(
   const guaranteedPerceived = target * guaranteedShare(p);
   const upfront = nice(guaranteedPerceived * upfrontShare(p));
   const instalmentsPerceived = Math.max(0, guaranteedPerceived - upfront);
-  const instalments = niceInstalment(instalmentsPerceived / a.instalmentCredit);
+  const instalments = nice(instalmentsPerceived / a.instalmentCredit);
 
   const remaining = Math.max(0, target - upfront - instalments * a.instalmentCredit - sellOnPerceived);
   const addOnFace = remaining / a.addOnCredit;
@@ -312,7 +312,7 @@ export function replyOffer(prev: PreviousBid, target: number, p: PlayerInput, v:
   }
 
   const upfront = nice(prev.upfront * k);
-  const instalments = niceInstalment(prev.instalments * k);
+  const instalments = nice(prev.instalments * k);
   const addOnTotal = clauses.reduce((s, c) => s + c.amount, 0);
   return {
     tier: "counter",
