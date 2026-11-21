@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import Lightbox from "./Lightbox";
 
 /**
  * A "Recent" button that opens a strip of the newest screenshots straight from this PC: Football Manager
@@ -74,6 +75,8 @@ export default function SteamPicker({
   const [chosen, setChosen] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  // Which shot is enlarged, as an index into `shots`; null when the full-size view is closed.
+  const [zoom, setZoom] = useState<number | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -97,6 +100,7 @@ export default function SteamPicker({
 
   function show() {
     onOpen?.();
+    setZoom(null);
     setOpen(true);
     setChosen(new Set());
     load();
@@ -109,6 +113,7 @@ export default function SteamPicker({
     try {
       const files = await Promise.all(list.map(toFile));
       onPick(files);
+      setZoom(null);
       setOpen(false);
     } catch (e) {
       setErr((e as Error).message);
@@ -126,6 +131,36 @@ export default function SteamPicker({
       return next;
     });
   }
+
+  const zoomItems = useMemo(
+    () =>
+      (shots || []).map((s) => ({
+        src: `/api/steam-shots?file=${encodeURIComponent(s.key)}`,
+        caption: (
+          <>
+            {s.source === "windows" && <span className="steam-src">Snip</span>}
+            {when(s.takenAt)} · <span className="muted">{s.name}</span>
+          </>
+        ),
+      })),
+    [shots],
+  );
+  const closeZoom = useCallback(() => setZoom(null), []);
+  const zoomed = zoom !== null && shots ? shots[zoom] : null;
+  const zoomKeys = useMemo(() => {
+    if (!zoomed) return undefined;
+    // Space selects the shot on screen; Enter takes it (single) or adds the selection (multiple).
+    if (!multiple) return { Enter: () => deliver([zoomed]), " ": () => deliver([zoomed]) };
+    return {
+      " ": () => toggle(zoomed),
+      Enter: () => {
+        const sel = (shots || []).filter((s) => chosen.has(s.key));
+        deliver(sel.length ? sel : [zoomed]);
+      },
+    };
+    // deliver/toggle only close over state listed here
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [zoomed, multiple, shots, chosen]);
 
   if (!available) return null;
 
@@ -166,9 +201,10 @@ export default function SteamPicker({
             <div className="steam-grid">
               {shots.map((s) => {
                 const on = chosen.has(s.key);
+                const i = shots.indexOf(s);
                 return (
+                  <div key={s.key} className="steam-cell">
                   <button
-                    key={s.key}
                     type="button"
                     className={`steam-shot${on ? " on" : ""}`}
                     title={s.name}
@@ -183,6 +219,10 @@ export default function SteamPicker({
                     </span>
                     {on && <span className="steam-tick">✓</span>}
                   </button>
+                  <button type="button" className="steam-zoom" title="Enlarge" aria-label={`Enlarge ${s.name}`} onClick={() => setZoom(i)}>
+                    ⤢
+                  </button>
+                  </div>
                 );
               })}
             </div>
@@ -199,6 +239,35 @@ export default function SteamPicker({
           )}
           {err && <div className="status err">{err}</div>}
         </div>
+      )}
+      {zoomed && zoom !== null && (
+        <Lightbox
+          items={zoomItems}
+          index={zoom}
+          onIndex={setZoom}
+          onClose={closeZoom}
+          keys={zoomKeys}
+          footer={
+            multiple ? (
+              <>
+                <button className={`small${chosen.has(zoomed.key) ? " primary" : ""}`} disabled={busy} onClick={() => toggle(zoomed)}>
+                  {chosen.has(zoomed.key) ? "✓ Selected" : "Select this shot"}
+                </button>
+                <button className="primary small" disabled={!picked.length || busy} onClick={() => deliver(picked)}>
+                  {busy ? "Adding…" : picked.length ? `Add ${picked.length} shot${picked.length === 1 ? "" : "s"}` : "Add"}
+                </button>
+                <span className="small muted">Space selects · Enter adds</span>
+              </>
+            ) : (
+              <>
+                <button className="primary small" disabled={busy} onClick={() => deliver([zoomed])}>
+                  {busy ? "Adding…" : "Use this shot"}
+                </button>
+                <span className="small muted">Enter uses it</span>
+              </>
+            )
+          }
+        />
       )}
     </>
   );
