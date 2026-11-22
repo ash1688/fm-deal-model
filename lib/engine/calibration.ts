@@ -4,6 +4,13 @@ import { CalibrationResult, rawAsking } from "./valuation";
 
 export const MIN_BIDS = 3;
 
+/**
+ * Used until a save has MIN_BIDS answered bids. The default multipliers (key player ×1.6 and so on)
+ * price well above what AI clubs take, so ×1 overpays. Two saves settled at ×0.70 (women's, 15 bids)
+ * and ×0.59 (men's, 4 bids) on their own, so a fresh save starts between them.
+ */
+export const STARTING_CALIBRATION = 0.65;
+
 export interface ScoredBid {
   bid: BidRecord;
   snapshot: BidSnapshot | null;
@@ -74,5 +81,5 @@ export function leagueCalibration(league: string, bids: BidRecord[], cfg: ModelC
   if (lg) return { multiplier: lg.estimate, source: `${league}: ${lg.n} logged bids` };
   const all = estimateRatio(scored);
   if (all) return { multiplier: all.estimate, source: `All leagues: ${all.n} logged bids (not enough for ${league || "this league"} yet)` };
-  return { multiplier: 1, source: `Uncalibrated – log ${MIN_BIDS}+ bids to start tuning` };
+  return { multiplier: STARTING_CALIBRATION, source: `Starting estimate – log ${MIN_BIDS}+ bids to tune it to this save` };
 }
