@@ -214,13 +214,17 @@ cards2.forEach(([big, small, col], i) => {
   s.addText(big, { x: x + 0.2, y: 1.35, w: 2.45, h: 1.0, fontSize: 44, bold: true, color: col, margin: 0, isTextBox: true, objectName: `m-stat-big-${i + 1}` });
   s.addText(small, { x: x + 0.2, y: 2.35, w: 2.45, h: 0.75, fontSize: 14, color: C.text2, margin: 0, valign: "top", isTextBox: true, objectName: `m-stat-label-${i + 1}` });
 });
+// A turn-down then a counter on the resent offer counts twice. Camara's mistyped first model attempt is left out.
+const pushbacks = (list) => sum(list.filter(Boolean).map((x) => ({ countered: 1, "rejected-then-countered": 2, failed: 1 })[x.result] || 0));
 const pendingNote = SM.pending + SW.pending ? ` ${SM.pending + SW.pending} model offer still to come.` : "";
 s.addText(
   [
     { text: "Deals closed: ", options: { bold: true } },
     { text: `model ${SM.modelClosed + SW.modelClosed} of ${SM.done.length + SW.done.length}, DOF 20 of 20.${pendingNote} ` },
     { text: "But on headline value the model's deals were bigger: ", options: { bold: true } },
-    { text: `clubs added clauses when they countered (men's ${money(SM.mH)} vs ${money(SM.dH)}, women's ${money(SW.mH)} vs ${money(SW.dH)}).` },
+    { text: `clubs added clauses when they countered (men's ${money(SM.mH)} vs ${money(SM.dH)}, women's ${money(SW.mH)} vs ${money(SW.dH)}). ` },
+    { text: "Club pushbacks ", options: { bold: true } },
+    { text: `(every turn-down and counter): men's DOF ${pushbacks(SM.list.map((p) => p.d))}, model ${pushbacks(SM.list.map((p) => p.m))}; women's DOF ${pushbacks(SW.list.map((p) => p.d))}, model ${pushbacks(SW.list.map((p) => p.m))}. Neither side was spot on.` },
   ],
   { x: 0.5, y: 3.45, w: 9, h: 1.4, fontSize: 14, color: C.text2, margin: 0, valign: "top", isTextBox: true, objectName: "m-summary" },
 );
