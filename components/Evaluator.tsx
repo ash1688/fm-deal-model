@@ -107,10 +107,19 @@ const GROUPS: { title: string; fields: FieldDef[] }[] = [
   },
 ];
 
+function sameName(a?: string | null, b?: string | null) {
+  return (a || "").trim().toLowerCase() === (b || "").trim().toLowerCase();
+}
+
 export default function Evaluator({ initial, playerId: initialId }: { initial?: PlayerInput; playerId?: number }) {
   const router = useRouter();
   const [player, setPlayer] = useState<PlayerInput>(initial ?? EMPTY_PLAYER);
   const [playerId, setPlayerId] = useState<number | undefined>(initialId);
+  // The name playerId was saved under. A different name means a different player, so saving
+  // must create a new record rather than overwrite the last one.
+  const savedName = useRef<string | undefined>(initial?.name);
+  const playerRef = useRef(player);
+  playerRef.current = player;
   const [slots, setSlots] = useState<Record<ShotSection, SlotState>>({
     profile: EMPTY_SLOT,
     career: EMPTY_SLOT,
@@ -134,11 +143,12 @@ export default function Evaluator({ initial, playerId: initialId }: { initial?: 
   // Start the next player from a clean page: no old screenshots, no old fields, paste target back on Profile.
   // Clicking "Evaluate" in the nav while already here does the same, since that link otherwise changes nothing.
   const dirty = useRef(false);
-  dirty.current = !playerId && !!(player.name || SECTIONS.some((s) => slots[s].files.length));
+  dirty.current = !currentId() && !!(player.name || SECTIONS.some((s) => slots[s].files.length));
   const newPlayer = useCallback(() => {
     if (dirty.current && !confirm("Start a new player? The current one hasn't been saved.")) return;
     setPlayer(EMPTY_PLAYER);
     setPlayerId(undefined);
+    savedName.current = undefined;
     setSlots({ profile: EMPTY_SLOT, career: EMPTY_SLOT, eligibility: EMPTY_SLOT, agent: EMPTY_SLOT });
     setSelectedSlot("profile");
     setEv(null);
@@ -247,10 +257,28 @@ export default function Evaluator({ initial, playerId: initialId }: { initial?: 
       const d = await r.json();
       if (!r.ok) throw new Error(d.error);
       const fields = d.fields as Partial<PlayerInput>;
-      setPlayer((p) => ({ ...p, ...fields }));
+      // A screenshot of someone else: start that player fresh instead of merging into (and later
+      // overwriting) the one already on the page.
+      const prevName = playerRef.current.name;
+      const switched = !!fields.name && !!prevName && !sameName(fields.name, prevName);
+      if (switched) {
+        setPlayer({ ...EMPTY_PLAYER, ...fields });
+        setPlayerId(undefined);
+        savedName.current = undefined;
+        setSlots((s) => ({ profile: EMPTY_SLOT, career: EMPTY_SLOT, eligibility: EMPTY_SLOT, agent: EMPTY_SLOT, [section]: s[section] }));
+        setSelectedSlot(SECTIONS[(SECTIONS.indexOf(section) + 1) % SECTIONS.length]);
+      } else {
+        setPlayer((p) => ({ ...p, ...fields }));
+      }
       const n = Object.keys(fields).length;
       setSlots((s) => ({ ...s, [section]: { ...s[section], status: "ok", message: `Filled ${n} fields – check them below.` } }));
-      update(tid, n ? "ok" : "err", n ? `${SLOT_NAME[section]} read – ${n} fields filled` : `${SLOT_NAME[section]}: nothing recognised in that screenshot`);
+      update(
+        tid,
+        n ? "ok" : "err",
+        n
+          ? `${SLOT_NAME[section]} read – ${n} fields filled${switched ? ` · new player ${fields.name}, not saved yet` : ""}`
+          : `${SLOT_NAME[section]}: nothing recognised in that screenshot`,
+      );
     } catch (e) {
       setSlots((s) => ({ ...s, [section]: { ...s[section], status: "err", message: (e as Error).message } }));
       update(tid, "err", `${SLOT_NAME[section]}: ${(e as Error).message}`);
@@ -261,11 +289,16 @@ export default function Evaluator({ initial, playerId: initialId }: { initial?: 
     for (const s of SECTIONS) if (slots[s].files.length) await read(s);
   }
 
+  /** The saved record this form is editing, or undefined if the name no longer matches it. */
+  function currentId(): number | undefined {
+    return playerId && sameName(player.name, savedName.current) ? playerId : undefined;
+  }
+
   async function save(): Promise<number | undefined> {
     const r = await fetch("/api/players", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ player, id: playerId }),
+      body: JSON.stringify({ player, id: currentId() }),
     });
     const d = await r.json();
     if (!r.ok) {
@@ -273,13 +306,14 @@ export default function Evaluator({ initial, playerId: initialId }: { initial?: 
       return undefined;
     }
     setPlayerId(d.id);
+    savedName.current = player.name;
     setSaved("Saved.");
     setTimeout(() => setSaved(""), 2000);
     return d.id;
   }
 
   async function logBid(offer: DealOffer | null, outcome: string, counter: string, notes: string, custom?: Record<string, number>, test?: boolean) {
-    const id = playerId ?? (await save());
+    const id = currentId() ?? (await save());
     const r = await fetch("/api/bids", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -298,7 +332,7 @@ export default function Evaluator({ initial, playerId: initialId }: { initial?: 
       <ToastStack toasts={toasts} dismiss={dismiss} />
       <div className="row" style={{ marginBottom: 12 }}>
         <button className="primary" onClick={save}>
-          {playerId ? "Update player" : "Save player"}
+          {currentId() ? "Update player" : "Save player"}
         </button>
         {!initial && (
           <button onClick={newPlayer} title="Clear the form and screenshots for the next player">
