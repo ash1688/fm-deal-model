@@ -60,6 +60,8 @@ export interface PlayerInput {
 
   // Eligibility
   homegrown: string; // e.g. "Trained at club", "Trained in nation", "None"
+  /** Generated (newgen) player. Only matters for Germans: FM has no licence for real German players, so they never get called up, but German regens do. */
+  regen: boolean;
   eligibilityNotes: string;
 
   // Agent talks
@@ -328,6 +330,7 @@ export const EMPTY_PLAYER: PlayerInput = {
   careerGoals: null,
   careerRating: null,
   homegrown: "",
+  regen: false,
   eligibilityNotes: "",
   clubPriceHint: null,
   agentWageDemand: null,
@@ -388,6 +391,7 @@ export function normalisePlayer(raw: Partial<Record<keyof PlayerInput, unknown>>
   p.careerGoals = num(raw.careerGoals);
   p.careerRating = num(raw.careerRating);
   p.homegrown = str(raw.homegrown);
+  p.regen = raw.regen === true || raw.regen === "true";
   p.eligibilityNotes = str(raw.eligibilityNotes);
   p.clubPriceHint = num(raw.clubPriceHint);
   p.agentWageDemand = num(raw.agentWageDemand);

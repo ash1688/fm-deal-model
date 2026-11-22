@@ -72,6 +72,7 @@ const GROUPS: { title: string; fields: FieldDef[] }[] = [
     fields: [
       { k: "workPermit", label: "Work permit", type: "select", options: [["unknown", "Unknown"], ["ok", "Eligible / not needed"], ["needs", "Needs permit"]] },
       { k: "homegrown", label: "Homegrown status", type: "text" },
+      { k: "regen", label: "Regen (German players: only regens get capped)", type: "check" },
       { k: "intlCaps", label: "International caps", type: "number" },
       { k: "intlGoals", label: "International goals", type: "number" },
       { k: "eligibilityNotes", label: "Eligibility notes", type: "text", wide: true },
@@ -129,7 +130,7 @@ export default function Evaluator({ initial, playerId: initialId }: { initial?: 
   const [selectedSlot, setSelectedSlot] = useState<ShotSection>("profile");
   const [autoRead, setAutoRead] = useState(true);
   const [padder, setPadder] = useState(false);
-  const [perApp, setPerApp] = useState(true);
+  const [perApp, setPerApp] = useState(false);
   const [maxThresholds, setMaxThresholds] = useState(true);
   const [ev, setEv] = useState<Evaluation | null>(null);
   const [error, setError] = useState("");

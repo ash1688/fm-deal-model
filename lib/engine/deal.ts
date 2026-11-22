@@ -145,6 +145,19 @@ function perAppClause(p: PlayerInput, a: Assumptions, addOnFace: number): Clause
   };
 }
 
+/** FM has no licence for real German players, so they are never called up. German regens are. */
+export function cannotBeCapped(p: PlayerInput): boolean {
+  return !p.regen && /^(german|germany|ger|deutschland)$/i.test(p.nationality.trim());
+}
+
+/** Clause split for her position, with the caps share moved onto apps and goals if she can't be capped. */
+function clauseWeights(p: PlayerInput): Weights {
+  const w = WEIGHTS[p.positionGroup];
+  if (!cannotBeCapped(p)) return w;
+  const rest = w.apps + w.goals;
+  return { apps: w.apps / rest, goals: w.goals / rest, caps: 0 };
+}
+
 function guaranteedShare(p: PlayerInput): number {
   let g = 0.7;
   if (p.clubFinances === "in_debt" || p.clubFinances === "insecure") g += 0.1;
@@ -178,7 +191,7 @@ function buildOffer(
   const remaining = Math.max(0, target - upfront - instalments * a.instalmentCredit - sellOnPerceived);
   const addOnFace = remaining / a.addOnCredit;
 
-  const w = WEIGHTS[p.positionGroup];
+  const w = clauseWeights(p);
   const clauses: Clause[] = [];
   if (addOnFace > 0) {
     // The per-appearance fee comes off the top, so the package is still worth the same to them.
@@ -196,8 +209,10 @@ function buildOffer(
       const goals = goalsClause(p, opts.maxThresholds);
       clauses.push({ kind: "goals", label: FM_CLAUSE_LABELS.goals, ...goals, amount: nice(rest * w.goals) });
     }
-    const caps = capsClause(p);
-    clauses.push({ kind: "caps", label: FM_CLAUSE_LABELS.caps, ...caps, amount: nice(rest * w.caps) });
+    if (w.caps > 0) {
+      const caps = capsClause(p);
+      clauses.push({ kind: "caps", label: FM_CLAUSE_LABELS.caps, ...caps, amount: nice(rest * w.caps) });
+    }
   }
   if (opts.includePadder) {
     clauses.push({
@@ -245,6 +260,8 @@ export function adviseDeal(p: PlayerInput, v: Valuation, a: Assumptions, opts: D
   else notes.push("Squad player: 15% sell-on is cheap – it only costs you if you sell her for a profit.");
   if (p.clubFinances === "in_debt" || p.clubFinances === "insecure")
     notes.push("Selling club is short of money – cash up front carries extra weight, so the structure leans on it.");
+  if (cannotBeCapped(p))
+    notes.push("Real German player: FM can't call them up (licensing), so there's no international appearances clause. Tick Regen if she's a newgen.");
   if (p.positionGroup === "DEF" || p.positionGroup === "GK")
     notes.push("No clean-sheet clause exists, so performance money sits on appearances and caps.");
   if (p.intendedRole === "backup" || p.intendedRole === "cup" || p.intendedRole === "youth")
