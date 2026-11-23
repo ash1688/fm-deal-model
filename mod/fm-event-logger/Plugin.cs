@@ -16,7 +16,7 @@ using Il2CppList = Il2CppSystem.Collections.Generic.List<FM.GamePlugin.ChannelDa
 
 namespace FmEventLogger;
 
-[BepInPlugin(Guid, "FM Event Logger", "0.2.1")]
+[BepInPlugin(Guid, "FM Event Logger", "0.4.1")]
 public class Plugin : BasePlugin
 {
     public const string Guid = "fmdealmodel.eventlogger";
@@ -132,7 +132,12 @@ static class Patches
         {
             var name = Enum.GetName(typeof(InteropEventIDs), Enum.ToObject(typeof(InteropEventIDs), __0)) ?? "";
             var value = Plugin.Value(__2);
-            Plugin.Write("event", __0.ToString(), name, Plugin.RefType(__1), Plugin.RefId(__1), value);
+            var refId = Plugin.RefId(__1);
+            Plugin.Write("event", __0.ToString(), name, Plugin.RefType(__1), refId, value);
+
+            // Suggest Terms / Make Offer: record the whole offer as shown on screen.
+            if (name == "EventFmxTransferOfferResponse")
+                OfferSnapshot.Record(value, refId);
         }
         catch (Exception e) { Plugin.L.LogWarning($"SendEvent log failed ({__0}): {e.Message}"); }
     }
@@ -190,5 +195,162 @@ static class Patches
                          Plugin.Value(__1));
         }
         catch (Exception e) { Plugin.L.LogWarning($"UpdateChannelData log failed: {e.Message}"); }
+    }
+}
+
+/// Reads the offer straight off the screen when Suggest Terms or Make Offer is pressed.
+/// The game's own data path to the screen can't be hooked without crashing FM, and values set by
+/// +/- buttons or "Use DOF's suggestion" never pass through the hooks above. So instead this walks
+/// FM's Unity UI Toolkit tree, finds the panel holding "Current Offer", and records its text in order.
+/// Plain Unity API calls, no hooks.
+static class OfferSnapshot
+{
+    static readonly System.Text.RegularExpressions.Regex ButtonCode = new(@"sf3p=(\d+)");
+    static readonly System.Text.RegularExpressions.Regex Toes = new(@"puid:(\d+)");
+
+    internal static void Record(string eventValue, string refId)
+    {
+        try
+        {
+            var m = ButtonCode.Match(eventValue);
+            if (!m.Success || !uint.TryParse(m.Groups[1].Value, out var code)) return; // exit/no button
+            var button = Plugin.Code(code) switch
+            {
+                "ngts" => "Suggest Terms",
+                "ngsu" => "Make Offer",
+                "ngad" => "Accept Demands",
+                var other => other
+            };
+            var toes = Toes.Match(refId);
+            var offerId = toes.Success ? "TOES:" + toes.Groups[1].Value : "";
+
+            var texts = Capture();
+            if (texts == null)
+            {
+                Plugin.Write("offer", offerId, button, "", "", "(offer panel not found)");
+                return;
+            }
+            Plugin.Write("offer", offerId, button, "summary", "", Summarise(texts));
+            Plugin.Write("offer", offerId, button, "screen", "", string.Join(" | ", texts));
+        }
+        catch (Exception e) { Plugin.L.LogWarning($"Offer snapshot failed: {e.Message}"); }
+    }
+
+    /// All visible text in the offer panel, top to bottom. Null if no offer panel is on screen.
+    static System.Collections.Generic.List<string> Capture()
+    {
+        var docs = UnityEngine.Resources.FindObjectsOfTypeAll(
+            Il2CppInterop.Runtime.Il2CppType.Of<UnityEngine.UIElements.UIDocument>());
+        foreach (var o in docs)
+        {
+            var doc = o.TryCast<UnityEngine.UIElements.UIDocument>();
+            if (doc == null) continue;
+            UnityEngine.UIElements.VisualElement root = null;
+            try { root = doc.rootVisualElement; } catch { }
+            if (root == null) continue;
+
+            var anchor = Find(root, "Current Offer");
+            if (anchor == null) continue;
+
+            // Climb from the "Current Offer" title to the panel that also holds the fee rows and totals.
+            var panel = anchor;
+            for (var i = 0; i < 15 && panel.parent != null; i++)
+            {
+                panel = panel.parent;
+                if (Find(panel, "Base Details") != null && FindStarts(panel, "Current Transfer Budget Cost") != null)
+                    break;
+            }
+
+            var texts = new System.Collections.Generic.List<string>();
+            Collect(panel, texts);
+            return texts;
+        }
+        return null;
+    }
+
+    static bool Visible(UnityEngine.UIElements.VisualElement e)
+    {
+        try
+        {
+            if (!e.visible) return false;
+            return e.resolvedStyle.display != UnityEngine.UIElements.DisplayStyle.None;
+        }
+        catch { return true; }
+    }
+
+    static string TextOf(UnityEngine.UIElements.VisualElement e)
+    {
+        var t = e.TryCast<UnityEngine.UIElements.TextElement>();
+        if (t == null) return null;
+        try { return t.text; } catch { return null; }
+    }
+
+    static UnityEngine.UIElements.VisualElement Find(UnityEngine.UIElements.VisualElement e, string text) =>
+        Search(e, s => s == text);
+
+    static UnityEngine.UIElements.VisualElement FindStarts(UnityEngine.UIElements.VisualElement e, string prefix) =>
+        Search(e, s => s.StartsWith(prefix));
+
+    static UnityEngine.UIElements.VisualElement Search(UnityEngine.UIElements.VisualElement e, Func<string, bool> match, int depth = 0)
+    {
+        if (e == null || depth > 60 || !Visible(e)) return null;
+        var t = TextOf(e);
+        if (t != null && match(t.Trim())) return e;
+        var h = e.hierarchy;
+        var n = h.childCount;
+        for (var i = 0; i < n; i++)
+        {
+            var hit = Search(h[i], match, depth + 1);
+            if (hit != null) return hit;
+        }
+        return null;
+    }
+
+    static void Collect(UnityEngine.UIElements.VisualElement e, System.Collections.Generic.List<string> into, int depth = 0)
+    {
+        if (e == null || depth > 60 || !Visible(e)) return;
+        var t = TextOf(e)?.Trim();
+        if (!string.IsNullOrEmpty(t)) into.Add(t.Replace('\n', ' '));
+        var h = e.hierarchy;
+        var n = h.childCount;
+        for (var i = 0; i < n; i++) Collect(h[i], into, depth + 1);
+    }
+
+    static readonly System.Text.RegularExpressions.Regex Markup = new(@"<[^>]+>");
+    static readonly System.Text.RegularExpressions.Regex Header = new(@"^\((.+)\)$");
+    static readonly string[] NotLabels = { "To", "Add", "Undo", "Revert", "-", "+" };
+
+    /// "club=FC Bayern; player=Kim Min-Jae; Fee=£20M; Instalments (12 monthly)=2 Instalments (£5M each) £10M; ..."
+    /// A value is text starting with £ or a digit, ending in %, or "Immediate"; anything else is a label,
+    /// and each label gets the values that follow it. Buttons and headings without values drop out.
+    static string Summarise(System.Collections.Generic.List<string> raw)
+    {
+        var texts = raw.Select(t => Markup.Replace(t, "").Trim()).Where(t => t.Length > 0).ToList();
+        var parts = new System.Collections.Generic.List<string>();
+
+        // Header: "To" | "FC Bayern" | "(Kim Min-Jae)"
+        var to = texts.IndexOf("To");
+        if (to >= 0 && to + 2 < texts.Count && Header.IsMatch(texts[to + 2]))
+        {
+            parts.Add("club=" + texts[to + 1]);
+            parts.Add("player=" + Header.Match(texts[to + 2]).Groups[1].Value);
+            texts.RemoveRange(to, 3);
+        }
+
+        string label = null;
+        var values = new System.Collections.Generic.List<string>();
+        void Flush()
+        {
+            if (label != null && values.Count > 0) parts.Add(label + "=" + string.Join(" ", values));
+            values.Clear();
+        }
+        foreach (var t in texts)
+        {
+            var isValue = t.StartsWith("£") || char.IsDigit(t[0]) || t.EndsWith("%") || t == "Immediate";
+            if (isValue) values.Add(t);
+            else if (!NotLabels.Contains(t)) { Flush(); label = t.TrimEnd(':'); }
+        }
+        Flush();
+        return string.Join("; ", parts);
     }
 }
