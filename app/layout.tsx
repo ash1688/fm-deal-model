@@ -29,6 +29,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <Link href="/import">Shortlist import</Link>
           <Link href="/bids">Bid log</Link>
           <Link href="/insights">Insights</Link>
+          <Link href="/ca">CA model</Link>
           <Link href="/dof-test">DOF test</Link>
           <Link href="/settings">Settings</Link>
           <SaveSwitcher active={getActiveSave()} saves={SAVES} />

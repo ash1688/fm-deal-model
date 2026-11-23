@@ -1,4 +1,6 @@
 import { extractCounter, extractDofSuggestion, extractSection } from "@/lib/ai";
+import { readAttributes } from "@/lib/ai/ca";
+import { addReadSample } from "@/lib/caService";
 import { getAISettings } from "@/lib/db";
 import { fail, ok } from "@/lib/http";
 import { ShotSection } from "@/lib/types";
@@ -18,8 +20,16 @@ export async function POST(req: Request) {
     );
     if (section === "counter") return ok({ section, counter: await extractCounter(getAISettings(), images) });
     if (section === "dof") return ok({ section, dof: await extractDofSuggestion(getAISettings(), images) });
-    const fields = await extractSection(getAISettings(), section, images);
-    return ok({ section, fields });
+    if (section !== "profile") return ok({ section, fields: await extractSection(getAISettings(), section, images) });
+    // A profile also feeds the CA estimate: read the attribute grid alongside, and never let a
+    // failed CA read cost you the profile fields.
+    const [fields, ca] = await Promise.all([
+      extractSection(getAISettings(), section, images),
+      readAttributes(getAISettings(), images)
+        .then((read) => addReadSample(read))
+        .catch((e: unknown) => ({ error: e instanceof Error ? e.message : String(e) })),
+    ]);
+    return ok({ section, fields, ca });
   } catch (e) {
     return fail(e);
   }

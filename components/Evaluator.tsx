@@ -7,6 +7,27 @@ import ShotSlot, { EMPTY_SLOT, SlotState, imagesFromClipboard, usePasteFocus } f
 import { clauseDetail, money } from "@/lib/engine/format";
 import { totalCost } from "@/lib/engine/valuation";
 import { DealOffer, EMPTY_PLAYER, PlayerInput, ShotSection, Valuation, DealAdvice } from "@/lib/types";
+import { CA_COLUMN_LABEL, CaColumn } from "@/lib/engine/caModel";
+
+/** What /api/extract returns alongside a profile read. */
+type CaRead =
+  | { error: string }
+  | { sampleId: number; column: CaColumn; estimate: { ca: number; error: number; column: CaColumn; source: "prior" | "learned" }; missing?: undefined }
+  | { sampleId: number; column: CaColumn | null; estimate: null; missing: string[] };
+
+/** One line under Scouting: the estimate, its error and what it's based on. */
+function CaNote({ player }: { player: PlayerInput }) {
+  if (player.realCA !== null)
+    return <p className="muted small" style={{ marginTop: 8 }}>Sell-on valued from the real CA ({player.realCA}).</p>;
+  if (player.estimatedCA === null)
+    return <p className="muted small" style={{ marginTop: 8 }}>Read a profile screenshot to estimate CA from the attributes (<a href="/ca">CA model</a>).</p>;
+  const pos = player.caColumn ? CA_COLUMN_LABEL[player.caColumn as CaColumn] ?? player.caColumn : "";
+  return (
+    <p className="muted small" style={{ marginTop: 8 }}>
+      CA ≈ {player.estimatedCA}{player.caError !== null ? ` ±${player.caError}` : ""}{pos ? ` as ${pos}` : ""}. Enter the real CA if you know it and the model learns from it (<a href="/ca">CA model</a>).
+    </p>
+  );
+}
 
 type Evaluation = { valuation: Valuation; deal: DealAdvice; currency: string };
 const SECTIONS: ShotSection[] = ["profile", "career", "eligibility", "agent"];
@@ -94,6 +115,8 @@ const GROUPS: { title: string; fields: FieldDef[] }[] = [
       { k: "scoutKnowledge", label: "Scout knowledge %", type: "number" },
       { k: "currentStars", label: "Current ability ★", type: "number", step: "0.5" },
       { k: "potentialStars", label: "Potential ability ★", type: "number", step: "0.5" },
+      { k: "estimatedCA", label: "Estimated CA (from attributes)", type: "number" },
+      { k: "realCA", label: "Real CA (editor / database) – teaches the CA model", type: "number" },
       { k: "workRate", label: "Work Rate", type: "number" },
       { k: "determination", label: "Determination", type: "number" },
     ],
@@ -245,6 +268,57 @@ export default function Evaluator({ initial, playerId: initialId }: { initial?: 
 
   const set = (k: keyof PlayerInput, v: unknown) => setPlayer((p) => ({ ...p, [k]: v }));
 
+  /** The CA estimate that comes back with a profile read, as player fields. */
+  function caFields(ca: CaRead | undefined): Partial<PlayerInput> {
+    if (!ca || "error" in ca) return {};
+    return {
+      caSampleId: ca.sampleId,
+      caColumn: ca.column ?? "",
+      estimatedCA: ca.estimate ? ca.estimate.ca : null,
+      caError: ca.estimate ? ca.estimate.error : null,
+    };
+  }
+
+  function caToast(ca: CaRead) {
+    if ("error" in ca) push("err", `CA estimate: ${ca.error}`);
+    else if (ca.estimate)
+      push("info", `CA estimate ${ca.estimate.ca} ±${ca.estimate.error} (${CA_COLUMN_LABEL[ca.estimate.column]}${ca.estimate.source === "learned" ? ", learned weights" : ""})`);
+    else push("info", `No CA estimate – hidden attributes: ${ca.missing.slice(0, 4).join(", ")}${ca.missing.length > 4 ? "…" : ""}`);
+  }
+
+  // A real CA typed in teaches the model (debounced), as long as this player's attributes were read.
+  const sentCA = useRef<string>(`${initial?.caSampleId ?? ""}:${initial?.realCA ?? ""}`);
+  useEffect(() => {
+    const id = player.caSampleId;
+    const key = `${id ?? ""}:${player.realCA ?? ""}`;
+    if (!id || key === sentCA.current) return;
+    // A new read with no real CA: nothing to teach, and nothing of ours to clear.
+    if (player.realCA === null && !sentCA.current.startsWith(`${id}:`)) {
+      sentCA.current = key;
+      return;
+    }
+    const t = setTimeout(async () => {
+      sentCA.current = key;
+      try {
+        const r = await fetch("/api/ca", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ action: "label", id, ca: player.realCA }),
+        });
+        const d = await r.json();
+        if (!r.ok) throw new Error(d.error);
+        if (player.realCA !== null) {
+          const col = (d.summary?.columns as { column: string; label: string; labelled: number; error: number | null }[] | undefined)?.find((c) => c.column === player.caColumn);
+          push("ok", `Real CA ${player.realCA} saved – CA model refitted${col ? ` (${col.label}: ${col.labelled} labelled${col.error !== null ? `, ±${col.error}` : ""})` : ""}`);
+        }
+      } catch (e) {
+        push("err", `Couldn't save the real CA: ${(e as Error).message}`);
+      }
+    }, 800);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [player.realCA, player.caSampleId]);
+
   async function read(section: ShotSection, filesOverride?: File[], toastId?: number) {
     const files = filesOverride ?? slots[section].files;
     if (!files.length) return;
@@ -257,7 +331,8 @@ export default function Evaluator({ initial, playerId: initialId }: { initial?: 
       const r = await fetch("/api/extract", { method: "POST", body: fd });
       const d = await r.json();
       if (!r.ok) throw new Error(d.error);
-      const fields = d.fields as Partial<PlayerInput>;
+      const fields = { ...(d.fields as Partial<PlayerInput>), ...caFields(d.ca) };
+      if (d.ca) caToast(d.ca);
       // A screenshot of someone else: start that player fresh instead of merging into (and later
       // overwriting) the one already on the page.
       const prevName = playerRef.current.name;
@@ -398,6 +473,7 @@ export default function Evaluator({ initial, playerId: initialId }: { initial?: 
                   <Field key={f.k} def={f} value={player[f.k]} onChange={(v) => set(f.k, v)} />
                 ))}
               </div>
+              {g.title === "Scouting" && <CaNote player={player} />}
             </div>
           ))}
         </div>

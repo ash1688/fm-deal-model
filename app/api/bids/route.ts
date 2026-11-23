@@ -1,4 +1,4 @@
-import { addBid, getAssumptions, listBids, listPlayers } from "@/lib/db";
+import { addBid, listBids, listPlayers } from "@/lib/db";
 import { perceivedValue } from "@/lib/engine/deal";
 import { parseMoney } from "@/lib/engine/format";
 import { fail, ok } from "@/lib/http";
@@ -19,10 +19,11 @@ export async function POST(req: Request) {
     const outcome = b.outcome as BidOutcome;
     if (!BID_OUTCOMES.includes(outcome)) throw new Error(`Outcome must be one of: ${BID_OUTCOMES.join(", ")}`);
     const player = normalisePlayer(b.player || {});
-    const a = getAssumptions();
     const test = b.test === true || b.test === "true";
     // A test bid is priced against the test's own calibration, like the DOF test page does.
     const ev = evaluate(player, { includePadder: false, includePerApp: false, maxThresholds: false }, test ? "test" : "real");
+    // Priced with this player's assumptions (CA-based sell-on credit where it applies).
+    const a = ev.assumptions;
 
     let offer: DealOffer | null = b.offer ?? null;
     let upfront: number, instalments: number, addons: number, sellOn: number, perceived: number;

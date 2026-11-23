@@ -24,6 +24,27 @@ import { dbPathFor, getActiveSave, SaveId, saveInfo, SAVES } from "./saves";
 const dbs = new Map<SaveId, Database.Database>();
 
 /** DOF vs model head-to-head trials: one row per player, both arms as JSON. */
+/**
+ * Players whose attributes were read for the CA estimate. `real_ca` is filled in when you give
+ * the real figure (editor or player database); those rows teach the model (lib/engine/caModel.ts).
+ */
+const CA_SAMPLES_TABLE = `
+    CREATE TABLE IF NOT EXISTS ca_samples (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      club TEXT NOT NULL DEFAULT '',
+      position TEXT NOT NULL DEFAULT '',
+      col TEXT NOT NULL,
+      attrs TEXT NOT NULL,
+      weak_foot REAL,
+      real_ca INTEGER,
+      real_pa INTEGER,
+      estimate INTEGER,
+      source TEXT NOT NULL DEFAULT 'screenshot',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );`;
+
 const TRIALS_TABLE = `
     CREATE TABLE IF NOT EXISTS trials (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -80,6 +101,7 @@ export function getDb(): Database.Database {
       value TEXT NOT NULL
     );
     ${TRIALS_TABLE}
+    ${CA_SAMPLES_TABLE}
   `);
   migrateBidOutcomes(db);
   addCounterColumns(db);
@@ -194,7 +216,14 @@ export function saveAISettings(s: AISettings) {
 
 /** Defaults differ per save: a men's season has far more games than a women's. */
 export function defaultAssumptions(): Assumptions {
-  return { ...DEFAULT_ASSUMPTIONS, leagueGamesPerSeason: saveInfo(getActiveSave()).leagueGamesPerSeason };
+  const save = getActiveSave();
+  return {
+    ...DEFAULT_ASSUMPTIONS,
+    leagueGamesPerSeason: saveInfo(save).leagueGamesPerSeason,
+    // The CA-based sell-on figures were measured in the men's save; the women's market is priced
+    // on a different scale, so it keeps the value-based sell-on until it has its own measurements.
+    sellOnMode: save === "mens" ? "ca" : "value",
+  };
 }
 
 export function getAssumptions(): Assumptions {
@@ -438,4 +467,94 @@ export function listTrialsAcrossSaves(): { save: SaveId; label: string; currency
       return { save: s.id, label: s.label, currency: "£", trials: [] };
     }
   });
+}
+
+// ---------- CA samples (attributes + real CA, for the learning CA estimate; see lib/caService.ts) ----------
+
+export interface CaSampleRecord {
+  id: number;
+  name: string;
+  club: string;
+  position: string;
+  col: string;
+  attrs: string; // JSON: { attribute: [low, high] | null }
+  weak_foot: number | null;
+  real_ca: number | null;
+  real_pa: number | null;
+  estimate: number | null;
+  source: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export function addCaSample(s: {
+  name: string;
+  club: string;
+  position: string;
+  col: string;
+  attrs: Record<string, [number, number] | null>;
+  weakFoot: number | null;
+  realCa?: number | null;
+  realPa?: number | null;
+  estimate?: number | null;
+  source?: string;
+}): number {
+  const r = getDb()
+    .prepare(
+      `INSERT INTO ca_samples (name, club, position, col, attrs, weak_foot, real_ca, real_pa, estimate, source)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .run(
+      s.name,
+      s.club,
+      s.position,
+      s.col,
+      JSON.stringify(s.attrs),
+      s.weakFoot,
+      s.realCa ?? null,
+      s.realPa ?? null,
+      s.estimate ?? null,
+      s.source ?? "screenshot",
+    );
+  return Number(r.lastInsertRowid);
+}
+
+export function listCaSamples(): CaSampleRecord[] {
+  return getDb().prepare("SELECT * FROM ca_samples ORDER BY id DESC").all() as CaSampleRecord[];
+}
+
+export function getCaSample(id: number): CaSampleRecord | undefined {
+  return getDb().prepare("SELECT * FROM ca_samples WHERE id = ?").get(id) as CaSampleRecord | undefined;
+}
+
+export function countCaSamples(): number {
+  return (getDb().prepare("SELECT COUNT(*) AS n FROM ca_samples").get() as { n: number }).n;
+}
+
+export function setCaSampleLabel(id: number, realCa: number | null, realPa: number | null) {
+  getDb()
+    .prepare("UPDATE ca_samples SET real_ca = ?, real_pa = COALESCE(?, real_pa), updated_at = datetime('now') WHERE id = ?")
+    .run(realCa, realPa, id);
+}
+
+export function setCaSampleEstimate(id: number, estimate: number | null) {
+  getDb().prepare("UPDATE ca_samples SET estimate = ? WHERE id = ?").run(estimate, id);
+}
+
+export function deleteCaSample(id: number) {
+  getDb().prepare("DELETE FROM ca_samples WHERE id = ?").run(id);
+}
+
+export function getStoredCaModel<T>(): T | null {
+  const row = getDb().prepare("SELECT value FROM settings WHERE key = 'caModel'").get() as { value: string } | undefined;
+  if (!row) return null;
+  try {
+    return JSON.parse(row.value) as T;
+  } catch {
+    return null;
+  }
+}
+
+export function saveCaModel(model: unknown) {
+  setSetting("caModel", model);
 }
