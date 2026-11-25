@@ -12,7 +12,7 @@ import { CA_COLUMN_LABEL, CaColumn } from "@/lib/engine/caModel";
 /** What /api/extract returns alongside a profile read. */
 type CaRead =
   | { error: string }
-  | { sampleId: number; column: CaColumn; estimate: { ca: number; error: number; column: CaColumn; source: "prior" | "learned" }; missing?: undefined }
+  | { sampleId: number; column: CaColumn; estimate: { ca: number; error: number; column: CaColumn; source: "prior" | "learned"; filled?: string[] }; missing?: undefined }
   | { sampleId: number; column: CaColumn | null; estimate: null; missing: string[] };
 
 /** One line under Scouting: the estimate, its error and what it's based on. */
@@ -282,8 +282,13 @@ export default function Evaluator({ initial, playerId: initialId }: { initial?: 
   function caToast(ca: CaRead) {
     if ("error" in ca) push("err", `CA estimate: ${ca.error}`);
     else if (ca.estimate)
-      push("info", `CA estimate ${ca.estimate.ca} ±${ca.estimate.error} (${CA_COLUMN_LABEL[ca.estimate.column]}${ca.estimate.source === "learned" ? ", learned weights" : ""})`);
-    else push("info", `No CA estimate – hidden attributes: ${ca.missing.slice(0, 4).join(", ")}${ca.missing.length > 4 ? "…" : ""}`);
+      push(
+        "info",
+        `CA estimate ${ca.estimate.ca} ±${ca.estimate.error} (${CA_COLUMN_LABEL[ca.estimate.column]}${ca.estimate.source === "learned" ? ", learned weights" : ""}${
+          ca.estimate.filled?.length ? `; ${ca.estimate.filled.length} hidden filled from his average` : ""
+        })`,
+      );
+    else push("info", `No CA estimate – too many hidden attributes: ${ca.missing.slice(0, 4).join(", ")}${ca.missing.length > 4 ? "…" : ""}`);
   }
 
   // A real CA typed in teaches the model (debounced), as long as this player's attributes were read.

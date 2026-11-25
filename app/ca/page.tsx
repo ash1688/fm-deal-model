@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import SteamPicker from "@/components/SteamPicker";
 
 /**
@@ -39,9 +39,85 @@ interface SampleRow {
   createdAt: string;
 }
 
+interface TestSummary {
+  id: string;
+  at: string;
+  kind: "list" | "manual";
+  n: number;
+  typical: number | null;
+  bias: number | null;
+  inside: number;
+  byColumn: { column: string; label: string; n: number; bias: number; typical: number }[];
+  worst: { name: string; column: string; estimate: number; ca: number; miss: number }[];
+}
+
+const signed = (x: number) => `${x > 0 ? "+" : ""}${x}`;
+
+/** One blind test: how far the estimates were from the real CA the database then showed. */
+function TestReport({ t }: { t: TestSummary }) {
+  return (
+    <div>
+      <p style={{ margin: "0 0 8px" }}>
+        <strong>
+          {t.n} player{t.n === 1 ? "" : "s"}: typically off by ±{t.typical}, bias {signed(t.bias ?? 0)}
+        </strong>
+        <span className="muted"> · {t.inside} of {t.n} inside their own ±</span>
+      </p>
+      <div className="grid cols-2">
+        <table>
+          <thead>
+            <tr>
+              <th>Position</th>
+              <th className="num">Players</th>
+              <th className="num">Typically off by</th>
+              <th className="num">Bias</th>
+            </tr>
+          </thead>
+          <tbody>
+            {t.byColumn.map((c) => (
+              <tr key={c.column}>
+                <td>{c.label}</td>
+                <td className="num">{c.n}</td>
+                <td className="num">±{c.typical}</td>
+                <td className="num">{signed(c.bias)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <table>
+          <thead>
+            <tr>
+              <th>Biggest misses</th>
+              <th className="num">Estimate</th>
+              <th className="num">Real</th>
+              <th className="num">Off by</th>
+            </tr>
+          </thead>
+          <tbody>
+            {t.worst.map((w) => (
+              <tr key={w.name}>
+                <td>
+                  {w.name} <span className="muted small">({w.column})</span>
+                </td>
+                <td className="num">{w.estimate}</td>
+                <td className="num">{w.ca}</td>
+                <td className="num">{signed(w.miss)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
 export default function CaPage() {
   const [summary, setSummary] = useState<Summary | null>(null);
   const [samples, setSamples] = useState<SampleRow[]>([]);
+  const [tests, setTests] = useState<TestSummary[]>([]);
+  const [latest, setLatest] = useState<TestSummary | null>(null);
+  const [openTest, setOpenTest] = useState<string | null>(null);
+  const [withSeed, setWithSeed] = useState(false);
   const [log, setLog] = useState<string[]>([]);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
@@ -54,6 +130,7 @@ export default function CaPage() {
     if (!r.ok) return setError(d.error);
     setSummary(d.summary);
     setSamples(d.samples);
+    setTests(d.tests ?? []);
   }, []);
 
   useEffect(() => {
@@ -65,19 +142,28 @@ export default function CaPage() {
   /** One request per screenshot: a profile is one player, a database screenshot is one list. */
   async function upload(action: "attributes" | "list", files: File[]) {
     setError("");
+    // Every list screenshot in one go adds up to a single blind test.
+    const run = `list-${Date.now()}`;
+    if (action === "list") setLatest(null);
     for (let i = 0; i < files.length; i++) {
       setBusy(`${action === "list" ? "Reading database list" : "Reading profile"} ${i + 1} of ${files.length}…`);
       const fd = new FormData();
       fd.append("action", action);
       fd.append("files", files[i]);
+      if (action === "list") fd.append("run", run);
       try {
         const r = await fetch("/api/ca", { method: "POST", body: fd });
         const d = await r.json();
         if (!r.ok) throw new Error(d.error);
         if (action === "attributes") {
           const who = d.read?.name || files[i].name;
-          note(d.estimate ? `${who}: CA ≈ ${d.estimate.ca} ±${d.estimate.error}` : `${who}: no estimate (${(d.missing || []).slice(0, 3).join(", ")})`);
+          note(
+            d.estimate
+              ? `${who}: CA ≈ ${d.estimate.ca} ±${d.estimate.error}${d.estimate.filled?.length ? ` (hidden, filled: ${d.estimate.filled.join(", ")})` : ""}`
+              : `${who}: no estimate, too many hidden (${(d.missing || []).slice(0, 3).join(", ")}…)`,
+          );
         } else {
+          if (d.test) setLatest(d.test);
           note(`List ${files[i].name}: ${d.matched.length} labelled${d.unmatched.length ? `, ${d.unmatched.length} not found (${d.unmatched.slice(0, 4).join(", ")}${d.unmatched.length > 4 ? "…" : ""})` : ""}`);
           for (const m of d.matched as { name: string; ca: number; previous: number | null }[])
             note(`   ${m.name}: real ${m.ca}${m.previous !== null ? `, estimate was ${m.previous} (${m.previous - m.ca >= 0 ? "+" : ""}${m.previous - m.ca})` : ""}`);
@@ -95,6 +181,20 @@ export default function CaPage() {
     const d = await r.json();
     if (!r.ok) setError(d.error);
     load();
+    return r.ok ? d : null;
+  }
+
+  async function importFile(f: File | undefined) {
+    if (!f) return;
+    setError("");
+    let file: unknown;
+    try {
+      file = JSON.parse(await f.text());
+    } catch {
+      return setError(`${f.name} isn't a JSON file.`);
+    }
+    const d = await post({ action: "import", file });
+    if (d) note(`Imported ${f.name}: ${d.added} added, ${d.skipped} already here${d.invalid ? `, ${d.invalid} unreadable` : ""}.`);
   }
 
   const rows = samples.filter((s) => showSeed || s.source !== "seed");
@@ -106,8 +206,8 @@ export default function CaPage() {
       <h1>CA model</h1>
       <p className="muted">
         Estimates current ability from a player&apos;s attributes: a weighted average of the attributes that matter for his position,
-        then a straight line. It starts from a published weight table (probably FM24&apos;s) and the 125 FM27 players measured on
-        2026-11-23, and learns FM27&apos;s own weights for each position from every real CA you give it. Every profile you read on the
+        then a straight line. It starts from a published weight table (probably FM24&apos;s) and 232 FM27 players (51 of them women) measured on
+        2026-11-23 and 25 (CA 85–186; women follow the same formula), and learns FM27&apos;s own weights for each position from every real CA you give it. Every profile you read on the
         Evaluate page is kept here; enter its real CA there, or label many at once below from a player-database screenshot with the
         CA column showing.
       </p>
@@ -191,12 +291,106 @@ export default function CaPage() {
         </div>
       </div>
 
+      {latest && !busy && (
+        <div className="panel">
+          <h2>This blind test</h2>
+          <TestReport t={latest} />
+          <p className="muted small" style={{ marginTop: 8 }}>
+            Each player&apos;s estimate was made before the model knew his CA, so this is how well it really predicts. The model has
+            now learned from them too.
+          </p>
+        </div>
+      )}
+
       {(busy || log.length > 0) && (
         <div className="panel">
           {busy && <p className="status">{busy}</p>}
           <pre className="small" style={{ whiteSpace: "pre-wrap", margin: 0 }}>{log.join("\n")}</pre>
         </div>
       )}
+
+      <div className="panel">
+        <h2>Blind tests</h2>
+        <p className="muted small">
+          The way to grow your own estimator: read a batch of profiles (any players in your database, the better scouted the better), then
+          label them from a database screenshot with the CA column. Every player labelled that way is a test the model hadn&apos;t seen,
+          and then a lesson. Pick players across the CA range: a list sorted by CA from the bottom of a filter gives you lots of the same
+          number.
+        </p>
+        {tests.length ? (
+          <table>
+            <thead>
+              <tr>
+                <th>When</th>
+                <th>How</th>
+                <th className="num">Players</th>
+                <th className="num">Typically off by</th>
+                <th className="num">Bias</th>
+                <th className="num">Inside ±</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {tests.map((t) => (
+                <Fragment key={t.id}>
+                  <tr>
+                    <td className="small">{new Date(t.at).toLocaleString()}</td>
+                    <td className="small">{t.kind === "list" ? "database screenshots" : "typed in"}</td>
+                    <td className="num">{t.n}</td>
+                    <td className="num">±{t.typical}</td>
+                    <td className="num">{signed(t.bias ?? 0)}</td>
+                    <td className="num">
+                      {t.inside} of {t.n}
+                    </td>
+                    <td>
+                      <button className="pill-btn pill" onClick={() => setOpenTest(openTest === t.id ? null : t.id)}>
+                        {openTest === t.id ? "hide" : "details"}
+                      </button>
+                    </td>
+                  </tr>
+                  {openTest === t.id && (
+                    <tr>
+                      <td colSpan={7}>
+                        <TestReport t={t} />
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
+              ))}
+            </tbody>
+          </table>
+        ) : (
+          <p className="muted">No blind tests yet.</p>
+        )}
+      </div>
+
+      <div className="panel">
+        <h2>Share labelled players</h2>
+        <p className="muted small">
+          Export every player you&apos;ve labelled (attributes, position, real CA) to a file, and import files from your other save or from
+          other players of this app. Players already here are skipped; the model refits after an import.
+        </p>
+        <div className="row">
+          <a className="btn" href={`/api/ca?export=1${withSeed ? "&seed=1" : ""}`} download>
+            Export labelled players
+          </a>
+          <label className="row small">
+            <input type="checkbox" checked={withSeed} onChange={(e) => setWithSeed(e.target.checked)} /> include the starting set
+          </label>
+          <span className="spacer" />
+          <label className="small">
+            Import a file{" "}
+            <input
+              type="file"
+              accept="application/json,.json"
+              onChange={(e) => {
+                importFile(e.target.files?.[0]);
+                e.target.value = "";
+              }}
+            />
+          </label>
+        </div>
+      </div>
 
       <div className="panel">
         <div className="row" style={{ marginBottom: 8 }}>
@@ -245,7 +439,7 @@ export default function CaPage() {
             {!rows.length && (
               <tr>
                 <td colSpan={7} className="muted">
-                  No players read yet{showSeed ? "" : " (tick “include the starting set” to see the 125 it started from)"}.
+                  No players read yet{showSeed ? "" : " (tick “include the starting set” to see the players it started from)"}.
                 </td>
               </tr>
             )}

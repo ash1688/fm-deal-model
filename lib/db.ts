@@ -558,3 +558,34 @@ export function getStoredCaModel<T>(): T | null {
 export function saveCaModel(model: unknown) {
   setSetting("caModel", model);
 }
+
+/** Newest batch of the starting set (lib/engine/caSeed.json) this save has taken in. */
+/** A setting stored as-is (getSetting merges into an object, which breaks numbers and arrays). */
+function getPlainSetting(key: string): unknown {
+  const row = getDb().prepare("SELECT value FROM settings WHERE key = ?").get(key) as { value: string } | undefined;
+  if (!row) return undefined;
+  try {
+    return JSON.parse(row.value);
+  } catch {
+    return undefined;
+  }
+}
+
+export function getCaSeedBatch(): number {
+  const v = getPlainSetting("caSeedBatch");
+  return typeof v === "number" ? v : 1;
+}
+
+export function setCaSeedBatch(batch: number) {
+  setSetting("caSeedBatch", batch);
+}
+
+/** Blind tests of the CA estimate (lib/caService.ts), newest last. */
+export function getCaTests<T>(): T[] {
+  const v = getPlainSetting("caTests");
+  return Array.isArray(v) ? (v as T[]) : [];
+}
+
+export function saveCaTests(tests: unknown[]) {
+  setSetting("caTests", tests);
+}

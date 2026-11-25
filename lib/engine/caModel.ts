@@ -163,8 +163,13 @@ export interface CaColumnModel {
   looRms: number | null;
 }
 
+/** Bumped whenever fitting changes, so stored models refit (2: hidden attributes filled). */
+export const FIT_REV = 2;
+
 export interface CaModel {
   version: 1;
+  /** FIT_REV the model was fitted with. */
+  rev?: number;
   fittedAt: string;
   lines: Record<CaType, { a: number; b: number; n: number; looRms: number | null }>;
   columns: Record<CaColumn, CaColumnModel>;
@@ -175,16 +180,32 @@ export interface CaEstimate {
   error: number;
   column: CaColumn;
   source: "prior" | "learned";
-  /** Share of the used attributes that were scouted ranges rather than exact values. */
+  /** Share of the used attributes that were scouted ranges (or hidden) rather than exact values. */
   rangedShare: number;
+  /** Hidden attributes filled with the player's own average. */
+  filled: string[];
 }
 
 const mid = (r: [number, number]) => (r[0] + r[1]) / 2;
 
-/** Feature vector for a column; null (with the missing names) if any CA-costing attribute is hidden. */
-export function features(s: CaSample, names: string[]): { x: number[]; ranged: number } | { missing: string[] } {
+/**
+ * Hidden ("-") attributes are filled with the player's own average of the visible ones the position
+ * uses (lower-league scouting always hides a few; on 21 League Two players with 2–3 hidden each this
+ * estimated ±4.6). More hidden than this share of the position's attributes and we don't guess.
+ */
+export const MAX_HIDDEN_SHARE = 0.25;
+
+/**
+ * Feature vector for a column. Hidden attributes are filled (listed in `filled`, and counted as
+ * ranged for the error); null with the missing names if too many are hidden.
+ */
+export function features(s: CaSample, names: string[]): { x: number[]; ranged: number; filled: string[] } | { missing: string[] } {
+  const attrs = names.filter((n) => n !== WEAK_FOOT);
+  const hidden = attrs.filter((n) => !s.attrs[n]);
+  if (hidden.length > Math.floor(attrs.length * MAX_HIDDEN_SHARE) || hidden.length === attrs.length) return { missing: hidden };
+  const seen = attrs.filter((n) => s.attrs[n]);
+  const fill = seen.reduce((sum, n) => sum + mid(s.attrs[n] as [number, number]), 0) / seen.length;
   const x: number[] = [];
-  const missing: string[] = [];
   let ranged = 0;
   for (const n of names) {
     if (n === WEAK_FOOT) {
@@ -192,15 +213,10 @@ export function features(s: CaSample, names: string[]): { x: number[]; ranged: n
       continue;
     }
     const r = s.attrs[n];
-    if (!r) {
-      missing.push(n);
-      continue;
-    }
-    if (r[0] !== r[1]) ranged++;
-    x.push(mid(r));
+    if (!r || r[0] !== r[1]) ranged++;
+    x.push(r ? mid(r) : fill);
   }
-  if (missing.length) return { missing };
-  return { x, ranged: ranged / Math.max(1, names.filter((n) => n !== WEAK_FOOT).length) };
+  return { x, ranged: ranged / Math.max(1, attrs.length), filled: hidden };
 }
 
 function priorColumn(col: CaColumn, line: { a: number; b: number }): CaColumnModel {
@@ -246,6 +262,7 @@ export function estimateCA(model: CaModel, s: CaSample): CaEstimate | { missing:
     column: s.column,
     source: m.source,
     rangedShare: f.ranged,
+    filled: f.filled,
   };
 }
 
@@ -340,6 +357,7 @@ export const MIN_TO_LEARN = 10;
 export function fitCaModel(samples: CaSample[]): CaModel {
   const model = defaultCaModel();
   model.fittedAt = new Date().toISOString();
+  model.rev = FIT_REV;
   const labelled = samples.filter((s) => typeof s.ca === "number" && s.ca > 0);
 
   // Step 1: the line, per type.

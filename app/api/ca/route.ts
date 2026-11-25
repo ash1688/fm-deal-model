@@ -1,20 +1,33 @@
 import { readAttributes, readCaList } from "@/lib/ai/ca";
-import { addReadSample, caSamples, caSummary, labelFromList, labelSample, refitCaModel } from "@/lib/caService";
+import { addReadSample, caSamples, caSummary, caTests, exportCaPlayers, importCaPlayers, labelFromList, labelSample, refitCaModel } from "@/lib/caService";
 import { deleteCaSample, getAISettings } from "@/lib/db";
 import { fail, ok } from "@/lib/http";
 
 /**
  * The learning CA estimate.
- * GET                                   → model summary per position + recent attribute reads
+ * GET                                   → model summary per position + recent attribute reads + blind tests
+ * GET ?export=1[&seed=1]                → labelled players as a downloadable file (starting set only if seed=1)
+ * POST multipart action=list [run]      → read player-database screenshot(s) with CA, label matching players;
+ *                                         uploads sharing a `run` id add up to one blind test
  * POST multipart action=attributes      → read profile screenshot(s), keep the player, estimate CA
- * POST multipart action=list            → read player-database screenshot(s) with CA and label matching players
  * POST json {action:"label", id, ca, pa} → give one player's real CA (null clears it)
+ * POST json {action:"import", file}      → add players from an export file
  * POST json {action:"delete", id}        → remove a read
  * POST json {action:"refit"}             → refit from scratch
  */
-export async function GET() {
+export async function GET(req: Request) {
   try {
-    return ok({ summary: caSummary(), samples: caSamples() });
+    const q = new URL(req.url).searchParams;
+    if (q.get("export")) {
+      const file = exportCaPlayers(q.get("seed") === "1");
+      return new Response(JSON.stringify(file, null, 1), {
+        headers: {
+          "content-type": "application/json",
+          "content-disposition": `attachment; filename="ca-players-${file.exportedAt.slice(0, 10)}.json"`,
+        },
+      });
+    }
+    return ok({ summary: caSummary(), samples: caSamples(), tests: caTests() });
   } catch (e) {
     return fail(e);
   }
@@ -38,7 +51,8 @@ export async function POST(req: Request) {
       }
       if (action === "list") {
         const entries = await readCaList(getAISettings(), await images(form));
-        return ok({ read: entries.length, ...labelFromList(entries) });
+        const run = form.get("run");
+        return ok({ read: entries.length, ...labelFromList(entries, typeof run === "string" && run ? run : undefined) });
       }
       throw new Error("Unknown action");
     }
@@ -48,6 +62,7 @@ export async function POST(req: Request) {
       const pa = body.pa === null || body.pa === undefined || body.pa === "" ? null : Number(body.pa);
       return ok(labelSample(Number(body.id), ca, pa));
     }
+    if (body.action === "import") return ok(importCaPlayers(body.file));
     if (body.action === "delete") {
       deleteCaSample(Number(body.id));
       refitCaModel();
