@@ -32,7 +32,7 @@ import type { AttributeRead, CaListEntry } from "./ai/ca";
 /**
  * The learning CA estimate: every player whose attributes are read is kept, and every real CA
  * you give (editor, player database) refits the per-position weights. Starts from a labelled set
- * of FM27 players (caSeed.json: 125 from 2026-11-23, then 21 League Two and 86 more incl. 51 women on 2026-11-25) so it is useful from the first read.
+ * of FM27 players (caSeed.json: 125 from 2026-11-23, then 162 more on 2026-11-25 incl. 51 women) so it is useful from the first read.
  */
 
 interface SeedRow {
@@ -43,7 +43,7 @@ interface SeedRow {
   attrs: Record<string, [number, number] | null>;
   ca: number;
   pa: number | null;
-  /** 1 = the 2026-11-23 set (125); 2 = League Two, 2026-11-25 (21, CA 85–95); 3 = 2026-11-25 men at CA 120 (21), well-scouted men CA 135–143 (14) and women CA 118–149 (51). */
+  /** 1 = the 2026-11-23 set (125); 2 = League Two, 2026-11-25 (21, CA 85–95); 3 = 2026-11-25 men at CA 120 (21), well-scouted men CA 135–143 (14) and women CA 118–149 (51); 4 = 2026-11-25 full-backs and wing-backs, CA 142–155 (19); 5 = 2026-11-25 defensive mids (18) and wide players (18), CA 139–155. */
   batch?: number;
   /** A women's player: CA follows the same formula (blind test ±5.8, bias −1.3), so they train the same model. */
   women?: boolean;

@@ -206,7 +206,7 @@ export default function CaPage() {
       <h1>CA model</h1>
       <p className="muted">
         Estimates current ability from a player&apos;s attributes: a weighted average of the attributes that matter for his position,
-        then a straight line. It starts from a published weight table (probably FM24&apos;s) and 232 FM27 players (51 of them women) measured on
+        then a straight line. It starts from a published weight table (probably FM24&apos;s) and 287 FM27 players (51 of them women) measured on
         2026-11-23 and 25 (CA 85–186; women follow the same formula), and learns FM27&apos;s own weights for each position from every real CA you give it. Every profile you read on the
         Evaluate page is kept here; enter its real CA there, or label many at once below from a player-database screenshot with the
         CA column showing.
