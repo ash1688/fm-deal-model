@@ -42,7 +42,6 @@ Each FM save has its own database, chosen with the "Save" picker in the nav. The
 |---|---|
 | **Evaluate** | Four screenshot slots (Profile, Career apps & rating, Eligibility, Agent talks). Each one is read with its own prompt and merged into the form, or you type the player in by hand. Edit anything, and the price and deal update as you type. Log a bid straight from an offer card. |
 | **Players** | Saved players with current prices and their last bid outcome. Paste the club's counter and get told whether to take it, meet halfway or walk. |
-| **Shortlist import** | Upload FM's Ctrl+P → Web Page export of a shortlist or search view to get a quick price on every row. |
 | **Bid log** | Every bid you've logged and how it went. |
 | **Insights** | Calibration per league, acceptance rate per tier, suggested multiplier changes with one-click Apply, and an optional AI review of the whole log. |
 | **DOF test** | A sealed A/B test: the same player bid for twice, once with your Director of Football's suggestion and once with the model's, to see which pays less for deals that close. |
@@ -93,7 +92,6 @@ lib/engine/calibration.ts bid re-pricing + league calibration
 lib/engine/insights.ts    factor suggestions + apply
 lib/engine/trial.ts       DOF-vs-model test scoring
 lib/ai/                   provider interface, Anthropic, OpenAI-compatible, prompts
-lib/import/fmHtml.ts      FM "Print to Web Page" parser
 lib/db.ts                 SQLite schema + queries (one connection per save)
 lib/saves.ts              The saves, their database paths and the active one
 components/Evaluator.tsx  main form + results

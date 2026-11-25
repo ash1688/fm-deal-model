@@ -190,20 +190,6 @@ export default function Evaluator({ initial, playerId: initialId }: { initial?: 
     return () => window.removeEventListener("fm:new-player", newPlayer);
   }, [initial, newPlayer]);
 
-  // Pick up a player handed over from the shortlist import.
-  useEffect(() => {
-    if (initial) return;
-    try {
-      const raw = sessionStorage.getItem("fm-handoff");
-      if (raw) {
-        sessionStorage.removeItem("fm-handoff");
-        setPlayer({ ...EMPTY_PLAYER, ...JSON.parse(raw) });
-      }
-    } catch {
-      /* storage unavailable */
-    }
-  }, [initial]);
-
   useEffect(() => {
     fetch("/api/settings")
       .then((r) => r.json())

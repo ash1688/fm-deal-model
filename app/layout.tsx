@@ -26,7 +26,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           </span>
           <EvaluateLink />
           <Link href="/players">Players</Link>
-          <Link href="/import">Shortlist import</Link>
           <Link href="/logger">Logger import</Link>
           <Link href="/bids">Bid log</Link>
           <Link href="/insights">Insights</Link>
