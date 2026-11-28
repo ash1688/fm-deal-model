@@ -515,6 +515,37 @@ export interface DofBidRecord {
   updated_at: string;
 }
 
+// ---------- release clause test ----------
+
+/** One player in the release clause test. `clause` is R, the minimum fee release clause. */
+export interface ClauseTestRecord {
+  id: number;
+  slot: number;
+  club: string;
+  position: string;
+  status: string;
+  player_name: string;
+  value_text: string;
+  clause: number | null;
+  clause_type: string;
+  notes: string;
+  created_at: string;
+}
+
+/** One offer sent in the release clause test. `counter` is a JSON CounterOffer when they countered. */
+export interface ClauseOfferRecord {
+  id: number;
+  test_id: number;
+  step: string;
+  upfront: number;
+  instalments: number;
+  addons: number;
+  answer: "accepted" | "countered" | "rejected";
+  counter: string | null;
+  notes: string;
+  created_at: string;
+}
+
 export function normaliseTrialBid(raw: unknown): TrialBid | null {
   if (!raw || typeof raw !== "object") return null;
   const c = normaliseCounter(raw as Record<string, unknown>);

@@ -17,6 +17,9 @@ import {
   TrialArmId,
   TrialRecord,
   DofBidRecord,
+  ClauseTestRecord,
+  ClauseOfferRecord,
+  CounterOffer as ClauseCounter,
 } from "./types";
 
 import { dbPathFor, getActiveSave, SaveId, saveInfo, SAVES } from "./saves";
@@ -74,6 +77,37 @@ const DOF_BIDS_TABLE = `
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     );`;
 
+/**
+ * Release clause test (La Liga): one row per player slot, plus every offer sent on that player.
+ * Own tables, so none of it reaches the bid log or calibration.
+ */
+const CLAUSE_TEST_TABLES = `
+    CREATE TABLE IF NOT EXISTS clause_tests (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      slot INTEGER NOT NULL,
+      club TEXT NOT NULL DEFAULT '',
+      position TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT '',
+      player_name TEXT NOT NULL DEFAULT '',
+      value_text TEXT NOT NULL DEFAULT '',
+      clause REAL,
+      clause_type TEXT NOT NULL DEFAULT '',
+      notes TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE TABLE IF NOT EXISTS clause_offers (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      test_id INTEGER NOT NULL REFERENCES clause_tests(id) ON DELETE CASCADE,
+      step TEXT NOT NULL,
+      upfront REAL NOT NULL DEFAULT 0,
+      instalments REAL NOT NULL DEFAULT 0,
+      addons REAL NOT NULL DEFAULT 0,
+      answer TEXT NOT NULL CHECK (answer IN ('accepted','countered','rejected')),
+      counter TEXT,
+      notes TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );`;
+
 export function getDb(): Database.Database {
   const save = getActiveSave();
   const open = dbs.get(save);
@@ -119,6 +153,7 @@ export function getDb(): Database.Database {
     ${TRIALS_TABLE}
     ${CA_SAMPLES_TABLE}
     ${DOF_BIDS_TABLE}
+    ${CLAUSE_TEST_TABLES}
   `);
   migrateBidOutcomes(db);
   addCounterColumns(db);
@@ -670,4 +705,70 @@ export function listDofTestAcrossSaves(): DofTestSave[] {
       return empty;
     }
   });
+}
+
+// ---------- release clause test (own tables) ----------
+
+export function listClauseTests(): ClauseTestRecord[] {
+  return getDb().prepare("SELECT * FROM clause_tests ORDER BY slot, id").all() as ClauseTestRecord[];
+}
+
+export function listClauseOffers(): ClauseOfferRecord[] {
+  return getDb().prepare("SELECT * FROM clause_offers ORDER BY created_at, id").all() as ClauseOfferRecord[];
+}
+
+export function addClauseTest(t: { slot: number; position: string; status: string }): number {
+  const r = getDb().prepare("INSERT INTO clause_tests (slot, position, status) VALUES (@slot, @position, @status)").run(t);
+  return Number(r.lastInsertRowid);
+}
+
+const CLAUSE_TEST_FIELDS = ["club", "position", "status", "player_name", "value_text", "clause", "clause_type", "notes"] as const;
+export type ClauseTestField = (typeof CLAUSE_TEST_FIELDS)[number];
+
+export function updateClauseTest(id: number, fields: Partial<Record<ClauseTestField, string | number | null>>) {
+  const keys = CLAUSE_TEST_FIELDS.filter((k) => k in fields);
+  if (!keys.length) return;
+  getDb()
+    .prepare(`UPDATE clause_tests SET ${keys.map((k) => `${k} = @${k}`).join(", ")} WHERE id = @id`)
+    .run({ ...Object.fromEntries(keys.map((k) => [k, fields[k] ?? null])), id });
+}
+
+export function deleteClauseTest(id: number) {
+  const d = getDb();
+  d.transaction(() => {
+    d.prepare("DELETE FROM clause_offers WHERE test_id = ?").run(id);
+    d.prepare("DELETE FROM clause_tests WHERE id = ?").run(id);
+  })();
+}
+
+export interface NewClauseOffer {
+  test_id: number;
+  step: string;
+  upfront: number;
+  instalments: number;
+  addons: number;
+  answer: "accepted" | "countered" | "rejected";
+  counter: ClauseCounter | null;
+  notes: string;
+}
+
+export function saveClauseOffer(o: NewClauseOffer, id?: number): number {
+  const row = { ...o, counter: o.counter ? JSON.stringify(o.counter) : null };
+  const d = getDb();
+  if (id) {
+    d.prepare(
+      "UPDATE clause_offers SET step = @step, upfront = @upfront, instalments = @instalments, addons = @addons, answer = @answer, counter = @counter, notes = @notes WHERE id = @id",
+    ).run({ ...row, id });
+    return id;
+  }
+  const r = d
+    .prepare(
+      "INSERT INTO clause_offers (test_id, step, upfront, instalments, addons, answer, counter, notes) VALUES (@test_id, @step, @upfront, @instalments, @addons, @answer, @counter, @notes)",
+    )
+    .run(row);
+  return Number(r.lastInsertRowid);
+}
+
+export function deleteClauseOffer(id: number) {
+  getDb().prepare("DELETE FROM clause_offers WHERE id = ?").run(id);
 }

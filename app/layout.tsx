@@ -32,6 +32,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <Link href="/ca">CA model</Link>
           <Link href="/dof-evaluate">DOF evaluate</Link>
           <Link href="/dof-test">DOF test</Link>
+          <Link href="/clause-test">Clause test</Link>
           <Link href="/settings">Settings</Link>
           <SaveSwitcher active={getActiveSave()} saves={SAVES} />
         </nav>
