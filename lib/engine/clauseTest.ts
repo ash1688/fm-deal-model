@@ -1,4 +1,4 @@
-import { median, nice } from "./format";
+import { median, nice, parseMoney } from "./format";
 import { ClauseOfferRecord, ClauseTestRecord, CounterOffer, normaliseCounter } from "../types";
 
 /**
@@ -107,15 +107,22 @@ export function summariseClausePlayer(t: ClauseTestRecord, offers: ClauseOfferRe
 
   const cash = offers.filter((o) => o.instalments === 0 && o.addons === 0 && (!R || o.upfront < R));
   const accepted = cash.filter((o) => o.answer === "accepted").map((o) => o.upfront);
-  const lo = accepted.length ? Math.min(...accepted) : null;
-  const refused = cash.filter((o) => o.answer !== "accepted" && (lo === null || o.upfront < lo)).map((o) => o.upfront);
+  const lo0 = accepted.length ? Math.min(...accepted) : null;
+  const refused = cash.filter((o) => o.answer !== "accepted" && (lo0 === null || o.upfront < lo0)).map((o) => o.upfront);
   const hi = refused.length ? Math.max(...refused) : null;
+  // Nothing under R accepted but something refused: R in cash is a forced accept, so R is the upper anchor.
+  const lo = lo0 ?? (R && hi !== null ? R : null);
+  const valueTop = valueRangeTop(t.value_text);
 
   let next2A: number | null = null;
   let floorFound = false;
   if (lo !== null && R) {
-    if (hi === null) next2A = nice(Math.max(R - 2 * (R - lo), lo / 2)); // nothing refused yet: double the gap below R
-    else {
+    if (hi === null) {
+      // Nothing refused yet. Jump to the top of his value range if that's under what they've taken
+      // (Cabrera: 95% accepted, floor 6%); otherwise double the gap below R.
+      next2A = valueTop && valueTop < lo * 0.95 ? nice(valueTop) : nice(Math.max(R - 2 * (R - lo), lo / 2));
+      if (next2A >= lo) next2A = null;
+    } else {
       const mid = nice((lo + hi) / 2);
       if (mid <= hi || mid >= lo) floorFound = true;
       else next2A = mid;
@@ -130,14 +137,22 @@ export function summariseClausePlayer(t: ClauseTestRecord, offers: ClauseOfferRe
     test1,
     roomUnder,
     roomStructure,
-    C: lo,
-    cRatio: lo !== null && R ? lo / R : null,
+    C: lo0 ?? (floorFound ? lo : null),
+    cRatio: (lo0 ?? (floorFound ? lo : null)) !== null && R ? (lo0 ?? lo)! / R : null,
     minUpfrontShare: ups.length ? Math.min(...ups) : null,
     maxAddonShare: adds.length ? Math.max(...adds) : null,
     next2A,
     floorFound,
     test1Done: TEST1_STEPS.every((s) => test1[s] && test1[s]!.room !== "unknown"),
   };
+}
+
+/** "£62M–£102M" → 102M. The last money figure in the value text, or null. */
+export function valueRangeTop(text: string): number | null {
+  const all = text.match(/[\d.]+\s*[kKmM]?/g);
+  if (!all) return null;
+  const n = parseMoney(all[all.length - 1]);
+  return n && n > 0 ? n : null;
 }
 
 export interface ClauseOverall {

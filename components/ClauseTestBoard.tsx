@@ -149,7 +149,8 @@ function PlayerCard({ t, offers, s, cur }: { t: ClauseTestRecord; offers: Clause
   const [form, setForm] = useState<{ step: ClauseStep; offer?: ClauseOfferRecord; prefill?: { upfront: number; instalments: number; addons: number } } | null>(null);
   const planned = R ? plannedTest1(R) : [];
   const test2 = offers.filter((o) => o.step.startsWith("2"));
-  const showTest2 = s.roomUnder === "room" || s.roomUnder === "partial" || s.roomStructure === "room" || s.roomStructure === "partial" || test2.length > 0;
+  const showTest2 =
+    s.roomUnder === "room" || s.roomUnder === "partial" || s.roomStructure === "room" || s.roomStructure === "partial" || test2.length > 0 || s.next2A !== null || s.floorFound;
 
   async function patch(field: string, value: string) {
     await api("PATCH", { id: t.id, fields: { [field]: value } });
