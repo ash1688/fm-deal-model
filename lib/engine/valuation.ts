@@ -85,12 +85,21 @@ export function valuePlayer(p: PlayerInput, cfg: ModelConfig, cal: CalibrationRe
   if (p.scoutKnowledge !== null && p.scoutKnowledge < 50)
     flags.push(`Scout knowledge ${p.scoutKnowledge}% – value and attributes are fuzzy, band is ±${Math.round(spread * 100)}%.`);
 
+  // Release clause test (La Liga, 2026-11-28): clubs sell at their own valuation and the clause only caps it.
+  // A clause above the value range was ignored every time (floors 6%–64% of it); one inside the range was
+  // usually the price, and those clubs wouldn't take less.
   if (p.releaseClause !== null && p.releaseClause > 0) {
-    if (p.releaseClause <= walkAway) {
-      flags.push(`Release clause (${Math.round(p.releaseClause)}) is within reach – trigger it directly instead of negotiating.`);
-      walkAway = p.releaseClause;
+    const clause = p.releaseClause;
+    const top = p.valueHigh ?? p.valueLow ?? 0;
+    if (clause <= walkAway) {
+      flags.push(`Release clause (${money(clause)}) is within reach – trigger it directly instead of negotiating.`);
+      walkAway = clause;
+    } else if (top > 0 && clause > top) {
+      flags.push(
+        `Release clause (${money(clause)}) is above the player's value range (top ${money(top)}) – ignore it and negotiate from value. In the La Liga test every club with a clause like this sold at its own valuation, inside the value range, for 6%–64% of the clause.`,
+      );
     } else {
-      flags.push("Release clause is above the walk-away price – negotiate instead.");
+      flags.push(`Release clause (${money(clause)}) is above the walk-away price – negotiate instead. If they won't go under it, the clause is their price.`);
     }
   }
 
