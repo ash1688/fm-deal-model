@@ -1,4 +1,5 @@
-import { extractCounter, extractDofSuggestion, extractSection } from "@/lib/ai";
+import { extractCounter, extractDofSuggestion, extractProfile, extractSection } from "@/lib/ai";
+import { getActiveSave, saveForPlayer, saveInfo, setActiveSave } from "@/lib/saves";
 import { readAttributes } from "@/lib/ai/ca";
 import { addReadSample } from "@/lib/caService";
 import { getAISettings } from "@/lib/db";
@@ -23,13 +24,26 @@ export async function POST(req: Request) {
     if (section !== "profile") return ok({ section, fields: await extractSection(getAISettings(), section, images) });
     // A profile also feeds the CA estimate: read the attribute grid alongside, and never let a
     // failed CA read cost you the profile fields.
-    const [fields, ca] = await Promise.all([
-      extractSection(getAISettings(), section, images),
-      readAttributes(getAISettings(), images)
-        .then((read) => addReadSample(read))
-        .catch((e: unknown) => ({ error: e instanceof Error ? e.message : String(e) })),
-    ]);
-    return ok({ section, fields, ca });
+    const ai = getAISettings();
+    const attrs = readAttributes(ai, images).then(
+      (read) => ({ read }),
+      (e: unknown) => ({ error: e instanceof Error ? e.message : String(e) }),
+    );
+    const { fields, gender } = await extractProfile(ai, images);
+    // A women's player read in the men's save (or the other way round): switch save first, so the
+    // CA sample and everything after it lands in the right database.
+    const from = getActiveSave();
+    const to = saveForPlayer({ league: fields.league, club: fields.club, gender });
+    const switchedSave = to && to !== from ? { from, to, label: saveInfo(to).label } : null;
+    if (switchedSave) setActiveSave(switchedSave.to);
+    const got = await attrs;
+    let ca;
+    try {
+      ca = "error" in got ? got : addReadSample(got.read);
+    } catch (e) {
+      ca = { error: e instanceof Error ? e.message : String(e) };
+    }
+    return ok({ section, fields, ca, switchedSave });
   } catch (e) {
     return fail(e);
   }

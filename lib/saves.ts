@@ -29,6 +29,20 @@ export function saveInfo(id: SaveId): SaveInfo {
   return SAVES.find((s) => s.id === id) ?? SAVES[0];
 }
 
+/** League names FM uses only for women's football (club names are often the same as the men's). */
+const WOMENS_LEAGUE = /\b(women|womens|ladies|wsl|bwsl|nwsl|frauen|f[ée]minine?s?|femenin[oa]|femminile|vrouwen|damallsvenskan|toppserien|kvinde|arkema|we league|liga f)\b/i;
+
+/**
+ * Which save a player read from a screenshot belongs in: a women's league name settles it,
+ * otherwise whatever the AI read from the pronouns. Null when there's nothing to go on.
+ */
+export function saveForPlayer(p: { league?: string; club?: string; gender?: "female" | "male" | null }): SaveId | null {
+  if (WOMENS_LEAGUE.test(`${p.league ?? ""} ${p.club ?? ""}`)) return "women";
+  if (p.gender === "female") return "women";
+  if (p.gender === "male") return "mens";
+  return null;
+}
+
 const WOMEN_DB_PATH = process.env.FM_DB_PATH || path.join(process.cwd(), "data", "fm.db");
 const MENS_DB_PATH = process.env.FM_MENS_DB_PATH || path.join(path.dirname(WOMEN_DB_PATH), "fm-mens.db");
 

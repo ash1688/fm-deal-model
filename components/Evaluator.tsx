@@ -324,6 +324,15 @@ export default function Evaluator({ initial, playerId: initialId }: { initial?: 
       if (!r.ok) throw new Error(d.error);
       const fields = { ...(d.fields as Partial<PlayerInput>), ...caFields(d.ca) };
       if (d.ca) caToast(d.ca);
+      // The server moved to the other save because this player belongs there: the player is new to
+      // that save, and the header (and everything priced from now on) follows it.
+      const moved = d.switchedSave as { to: string; label: string } | null | undefined;
+      if (moved) {
+        setPlayerId(undefined);
+        savedName.current = undefined;
+        push("info", `Switched to the ${moved.label} save – ${fields.name || "this"} is a ${moved.to === "women" ? "women's" : "men's"} player.`);
+        if (!initial) router.refresh();
+      }
       // A screenshot of someone else: start that player fresh instead of merging into (and later
       // overwriting) the one already on the page.
       const prevName = playerRef.current.name;
