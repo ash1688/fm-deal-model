@@ -42,7 +42,6 @@ Each FM save has its own database, chosen with the "Save" picker in the nav. The
 |---|---|
 | **Evaluate** | Four screenshot slots (Profile, Career apps & rating, Eligibility, Agent talks). Each one is read with its own prompt and merged into the form, or you type the player in by hand. Edit anything, and the price and deal update as you type. Log a bid straight from an offer card. |
 | **Players** | Saved players with current prices and their last bid outcome. Paste the club's counter and get told whether to take it, meet halfway or walk. |
-| **Shortlist import** | Upload FM's Ctrl+P → Web Page export of a shortlist or search view to get a quick price on every row. |
 | **Bid log** | Every bid you've logged and how it went. |
 | **Insights** | Calibration per league, acceptance rate per tier, suggested multiplier changes with one-click Apply, and an optional AI review of the whole log. |
 | **DOF test** | A sealed A/B test: the same player bid for twice, once with your Director of Football's suggestion and once with the model's, to see which pays less for deals that close. |
@@ -63,6 +62,26 @@ Pick a provider on the Settings page:
 Keys live in `.env.local`, never in the database, and that file is ignored by git.
 
 To add a different kind of backend, implement `AIProvider` (`complete` and `vision`) in `lib/ai/` and register it in `lib/ai/index.ts`.
+
+## Use your Claude subscription instead (MCP)
+
+No API key or credits? Connect the app to Claude Desktop or Claude Code, and the screenshot reading runs on your Pro or Max subscription instead. Cursor, LM Studio and any other app that supports local MCP servers work the same way.
+
+It runs entirely on your computer. The chat app starts a small server from `mcp/server.mjs`, and that server talks to FM Deal Maker on localhost. Nothing to host and no key needed.
+
+1. Start FM Deal Maker as usual (`run.cmd` / `run.sh`) and leave it running.
+2. Run once:
+   ```
+   npm run mcp:install
+   ```
+   This adds the server to Claude Desktop's config (the old file is kept as `claude_desktop_config.json.bak`) and prints the one-line command for Claude Code. If the app runs on a port other than 3000, add it: `npm run mcp:install -- --url http://localhost:3001`.
+3. Quit Claude Desktop fully (system tray too) and reopen it.
+
+Then, in a chat: *"Read my last 4 FM screenshots, save the player and tell me what to offer."* Or attach the screenshots yourself.
+
+The tools: `reading_guide` (the same reading rules the app's own AI uses, served from `/api/agent/guide`), `recent_screenshots` (the newest shots from your Steam / Windows screenshot folders), `list_players`, `get_player`, `save_player` (creates a player, or merges a later screen into an existing one), `evaluate_player`, `log_bid`, `list_saves` and `switch_save`.
+
+ChatGPT can't use it: its connectors only take a remote HTTPS server, not a local one.
 
 ## How the pricing works
 
@@ -93,7 +112,8 @@ lib/engine/calibration.ts bid re-pricing + league calibration
 lib/engine/insights.ts    factor suggestions + apply
 lib/engine/trial.ts       DOF-vs-model test scoring
 lib/ai/                   provider interface, Anthropic, OpenAI-compatible, prompts
-lib/import/fmHtml.ts      FM "Print to Web Page" parser
+mcp/server.mjs            MCP server for Claude Desktop / Code (wraps the app's HTTP API)
+mcp/install.mjs           npm run mcp:install
 lib/db.ts                 SQLite schema + queries (one connection per save)
 lib/saves.ts              The saves, their database paths and the active one
 components/Evaluator.tsx  main form + results

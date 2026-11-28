@@ -68,7 +68,7 @@ export default function SettingsPage() {
   }
 
   const setAI = (patch: Partial<AISettings>) => setS({ ...s, ai: { ...s.ai, ...patch } });
-  const setA = (k: keyof Assumptions, v: string) => setS({ ...s, assumptions: { ...s.assumptions, [k]: k === "currency" ? v : Number(v) } });
+  const setA = (k: keyof Assumptions, v: string) => setS({ ...s, assumptions: { ...s.assumptions, [k]: k === "currency" || k === "sellOnMode" ? v : Number(v) } });
 
   return (
     <>
@@ -189,8 +189,23 @@ export default function SettingsPage() {
             <input type="number" step="0.05" value={s.assumptions.addOnCredit} onChange={(e) => setA("addOnCredit", e.target.value)} />
           </div>
           <div className="field">
-            <label>Sell-on credit per 1%</label>
+            <label>Sell-on valued from</label>
+            <select value={s.assumptions.sellOnMode} onChange={(e) => setA("sellOnMode", e.target.value)}>
+              <option value="ca">Current ability (measured, men&apos;s save)</option>
+              <option value="value">Share of the player&apos;s value</option>
+            </select>
+          </div>
+          <div className="field">
+            <label>Sell-on credit per 1% (share of value)</label>
             <input type="number" step="0.001" value={s.assumptions.sellOnCreditPerPct} onChange={(e) => setA("sellOnCreditPerPct", e.target.value)} />
+          </div>
+          <div className="field">
+            <label>Sell-on per 1% at CA 119 ({s.assumptions.currency})</label>
+            <input type="number" step="1000" value={s.assumptions.sellOnCaBase} onChange={(e) => setA("sellOnCaBase", e.target.value)} />
+          </div>
+          <div className="field">
+            <label>Sell-on growth per CA point</label>
+            <input type="number" step="0.005" value={s.assumptions.sellOnCaGrowth} onChange={(e) => setA("sellOnCaGrowth", e.target.value)} />
           </div>
           <div className="field">
             <label>League games per season (no cups)</label>

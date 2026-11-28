@@ -1,13 +1,16 @@
 import { BidScope, getAssumptions, getModelConfig, listBids } from "./db";
 import { leagueCalibration } from "./engine/calibration";
 import { adviseDeal, DealOptions } from "./engine/deal";
+import { assumptionsFor } from "./engine/sellOn";
 import { valuePlayer } from "./engine/valuation";
-import { DealAdvice, PlayerInput, Valuation } from "./types";
+import { Assumptions, DealAdvice, PlayerInput, Valuation } from "./types";
 
 export interface Evaluation {
   valuation: Valuation;
   deal: DealAdvice;
   currency: string;
+  /** The assumptions this player was priced with (sell-on credit adjusted for his CA in "ca" mode). */
+  assumptions: Assumptions;
 }
 
 /**
@@ -24,6 +27,7 @@ export function evaluate(
   const a = getAssumptions();
   const cal = leagueCalibration(p.league, listBids(undefined, scope), cfg);
   const valuation = valuePlayer(p, cfg, cal);
-  const deal = adviseDeal(p, valuation, a, opts);
-  return { valuation, deal, currency: a.currency };
+  const priced = assumptionsFor(p, a, valuation.expected);
+  const deal = adviseDeal(p, valuation, priced, opts);
+  return { valuation, deal, currency: a.currency, assumptions: priced };
 }

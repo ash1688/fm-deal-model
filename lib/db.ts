@@ -16,6 +16,10 @@ import {
   TrialArm,
   TrialArmId,
   TrialRecord,
+  DofBidRecord,
+  ClauseTestRecord,
+  ClauseOfferRecord,
+  CounterOffer as ClauseCounter,
 } from "./types";
 
 import { dbPathFor, getActiveSave, SaveId, saveInfo, SAVES } from "./saves";
@@ -24,6 +28,27 @@ import { dbPathFor, getActiveSave, SaveId, saveInfo, SAVES } from "./saves";
 const dbs = new Map<SaveId, Database.Database>();
 
 /** DOF vs model head-to-head trials: one row per player, both arms as JSON. */
+/**
+ * Players whose attributes were read for the CA estimate. `real_ca` is filled in when you give
+ * the real figure (editor or player database); those rows teach the model (lib/engine/caModel.ts).
+ */
+const CA_SAMPLES_TABLE = `
+    CREATE TABLE IF NOT EXISTS ca_samples (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      club TEXT NOT NULL DEFAULT '',
+      position TEXT NOT NULL DEFAULT '',
+      col TEXT NOT NULL,
+      attrs TEXT NOT NULL,
+      weak_foot REAL,
+      real_ca INTEGER,
+      real_pa INTEGER,
+      estimate INTEGER,
+      source TEXT NOT NULL DEFAULT 'screenshot',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );`;
+
 const TRIALS_TABLE = `
     CREATE TABLE IF NOT EXISTS trials (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -33,6 +58,52 @@ const TRIALS_TABLE = `
       model_snapshot TEXT NOT NULL DEFAULT '{}',
       dof TEXT NOT NULL DEFAULT '{}',
       model TEXT NOT NULL DEFAULT '{}',
+      notes TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );`;
+
+/**
+ * The DOF's suggested bid and the club's answer, one row per player. Kept in its own table so it never
+ * reaches the bid log, calibration or Insights: the DOF test page is the only thing that reads it.
+ */
+const DOF_BIDS_TABLE = `
+    CREATE TABLE IF NOT EXISTS dof_bids (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      player_id INTEGER UNIQUE REFERENCES players(id) ON DELETE SET NULL,
+      player_name TEXT NOT NULL,
+      league TEXT NOT NULL DEFAULT '',
+      data TEXT NOT NULL DEFAULT '{}',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );`;
+
+/**
+ * Release clause test (La Liga): one row per player slot, plus every offer sent on that player.
+ * Own tables, so none of it reaches the bid log or calibration.
+ */
+const CLAUSE_TEST_TABLES = `
+    CREATE TABLE IF NOT EXISTS clause_tests (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      slot INTEGER NOT NULL,
+      club TEXT NOT NULL DEFAULT '',
+      position TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT '',
+      player_name TEXT NOT NULL DEFAULT '',
+      value_text TEXT NOT NULL DEFAULT '',
+      clause REAL,
+      clause_type TEXT NOT NULL DEFAULT '',
+      notes TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE TABLE IF NOT EXISTS clause_offers (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      test_id INTEGER NOT NULL REFERENCES clause_tests(id) ON DELETE CASCADE,
+      step TEXT NOT NULL,
+      upfront REAL NOT NULL DEFAULT 0,
+      instalments REAL NOT NULL DEFAULT 0,
+      addons REAL NOT NULL DEFAULT 0,
+      answer TEXT NOT NULL CHECK (answer IN ('accepted','countered','rejected')),
+      counter TEXT,
       notes TEXT NOT NULL DEFAULT '',
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );`;
@@ -80,6 +151,9 @@ export function getDb(): Database.Database {
       value TEXT NOT NULL
     );
     ${TRIALS_TABLE}
+    ${CA_SAMPLES_TABLE}
+    ${DOF_BIDS_TABLE}
+    ${CLAUSE_TEST_TABLES}
   `);
   migrateBidOutcomes(db);
   addCounterColumns(db);
@@ -194,7 +268,14 @@ export function saveAISettings(s: AISettings) {
 
 /** Defaults differ per save: a men's season has far more games than a women's. */
 export function defaultAssumptions(): Assumptions {
-  return { ...DEFAULT_ASSUMPTIONS, leagueGamesPerSeason: saveInfo(getActiveSave()).leagueGamesPerSeason };
+  const save = getActiveSave();
+  return {
+    ...DEFAULT_ASSUMPTIONS,
+    leagueGamesPerSeason: saveInfo(save).leagueGamesPerSeason,
+    // The CA-based sell-on figures were measured in the men's save; the women's market is priced
+    // on a different scale, so it keeps the value-based sell-on until it has its own measurements.
+    sellOnMode: save === "mens" ? "ca" : "value",
+  };
 }
 
 export function getAssumptions(): Assumptions {
@@ -438,4 +519,256 @@ export function listTrialsAcrossSaves(): { save: SaveId; label: string; currency
       return { save: s.id, label: s.label, currency: "£", trials: [] };
     }
   });
+}
+
+// ---------- CA samples (attributes + real CA, for the learning CA estimate; see lib/caService.ts) ----------
+
+export interface CaSampleRecord {
+  id: number;
+  name: string;
+  club: string;
+  position: string;
+  col: string;
+  attrs: string; // JSON: { attribute: [low, high] | null }
+  weak_foot: number | null;
+  real_ca: number | null;
+  real_pa: number | null;
+  estimate: number | null;
+  source: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export function addCaSample(s: {
+  name: string;
+  club: string;
+  position: string;
+  col: string;
+  attrs: Record<string, [number, number] | null>;
+  weakFoot: number | null;
+  realCa?: number | null;
+  realPa?: number | null;
+  estimate?: number | null;
+  source?: string;
+}): number {
+  const r = getDb()
+    .prepare(
+      `INSERT INTO ca_samples (name, club, position, col, attrs, weak_foot, real_ca, real_pa, estimate, source)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .run(
+      s.name,
+      s.club,
+      s.position,
+      s.col,
+      JSON.stringify(s.attrs),
+      s.weakFoot,
+      s.realCa ?? null,
+      s.realPa ?? null,
+      s.estimate ?? null,
+      s.source ?? "screenshot",
+    );
+  return Number(r.lastInsertRowid);
+}
+
+export function listCaSamples(): CaSampleRecord[] {
+  return getDb().prepare("SELECT * FROM ca_samples ORDER BY id DESC").all() as CaSampleRecord[];
+}
+
+export function getCaSample(id: number): CaSampleRecord | undefined {
+  return getDb().prepare("SELECT * FROM ca_samples WHERE id = ?").get(id) as CaSampleRecord | undefined;
+}
+
+export function countCaSamples(): number {
+  return (getDb().prepare("SELECT COUNT(*) AS n FROM ca_samples").get() as { n: number }).n;
+}
+
+export function setCaSampleLabel(id: number, realCa: number | null, realPa: number | null) {
+  getDb()
+    .prepare("UPDATE ca_samples SET real_ca = ?, real_pa = COALESCE(?, real_pa), updated_at = datetime('now') WHERE id = ?")
+    .run(realCa, realPa, id);
+}
+
+export function setCaSampleEstimate(id: number, estimate: number | null) {
+  getDb().prepare("UPDATE ca_samples SET estimate = ? WHERE id = ?").run(estimate, id);
+}
+
+export function deleteCaSample(id: number) {
+  getDb().prepare("DELETE FROM ca_samples WHERE id = ?").run(id);
+}
+
+export function getStoredCaModel<T>(): T | null {
+  const row = getDb().prepare("SELECT value FROM settings WHERE key = 'caModel'").get() as { value: string } | undefined;
+  if (!row) return null;
+  try {
+    return JSON.parse(row.value) as T;
+  } catch {
+    return null;
+  }
+}
+
+export function saveCaModel(model: unknown) {
+  setSetting("caModel", model);
+}
+
+/** Newest batch of the starting set (lib/engine/caSeed.json) this save has taken in. */
+/** A setting stored as-is (getSetting merges into an object, which breaks numbers and arrays). */
+function getPlainSetting(key: string): unknown {
+  const row = getDb().prepare("SELECT value FROM settings WHERE key = ?").get(key) as { value: string } | undefined;
+  if (!row) return undefined;
+  try {
+    return JSON.parse(row.value);
+  } catch {
+    return undefined;
+  }
+}
+
+export function getCaSeedBatch(): number {
+  const v = getPlainSetting("caSeedBatch");
+  return typeof v === "number" ? v : 1;
+}
+
+export function setCaSeedBatch(batch: number) {
+  setSetting("caSeedBatch", batch);
+}
+
+/** Blind tests of the CA estimate (lib/caService.ts), newest last. */
+export function getCaTests<T>(): T[] {
+  const v = getPlainSetting("caTests");
+  return Array.isArray(v) ? (v as T[]) : [];
+}
+
+export function saveCaTests(tests: unknown[]) {
+  setSetting("caTests", tests);
+}
+
+// ---------- DOF bids (DOF test, own table) ----------
+
+export function listDofBids(): DofBidRecord[] {
+  return getDb().prepare("SELECT * FROM dof_bids ORDER BY updated_at DESC, id DESC").all() as DofBidRecord[];
+}
+
+export function getDofBidForPlayer(playerId: number): DofBidRecord | undefined {
+  return getDb().prepare("SELECT * FROM dof_bids WHERE player_id = ?").get(playerId) as DofBidRecord | undefined;
+}
+
+/** One DOF bid per player: a second save for the same player replaces the first. */
+export function saveDofBid(b: { player_id: number; player_name: string; league: string; data: TrialArm }): number {
+  const d = getDb();
+  d.prepare(
+    `INSERT INTO dof_bids (player_id, player_name, league, data) VALUES (@player_id, @player_name, @league, @data)
+     ON CONFLICT(player_id) DO UPDATE SET player_name = excluded.player_name, league = excluded.league, data = excluded.data, updated_at = datetime('now')`,
+  ).run({ ...b, data: JSON.stringify(b.data) });
+  return (d.prepare("SELECT id FROM dof_bids WHERE player_id = ?").get(b.player_id) as { id: number }).id;
+}
+
+export function deleteDofBid(id: number) {
+  getDb().prepare("DELETE FROM dof_bids WHERE id = ?").run(id);
+}
+
+export interface DofTestSave {
+  save: SaveId;
+  label: string;
+  currency: string;
+  dofBids: DofBidRecord[];
+  /** Real bids only: the model's side is what the system actually bid. */
+  bids: BidRecord[];
+}
+
+/**
+ * Every save's DOF bids and real bid log, for the comparison across saves. The other save's file is
+ * opened read-only, so looking at the totals never creates or migrates a database.
+ */
+export function listDofTestAcrossSaves(): DofTestSave[] {
+  const active = getActiveSave();
+  return SAVES.map((s) => {
+    const empty: DofTestSave = { save: s.id, label: s.label, currency: "£", dofBids: [], bids: [] };
+    if (s.id === active) return { ...empty, currency: getAssumptions().currency, dofBids: listDofBids(), bids: listBids() };
+    const file = dbPathFor(s.id);
+    if (!fs.existsSync(file)) return empty;
+    try {
+      const other = new Database(file, { readonly: true });
+      const has = (t: string) => !!other.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(t);
+      const dofBids = has("dof_bids") ? (other.prepare("SELECT * FROM dof_bids ORDER BY updated_at DESC, id DESC").all() as DofBidRecord[]) : [];
+      const testCol = has("bids") && (other.prepare("PRAGMA table_info(bids)").all() as { name: string }[]).some((c) => c.name === "test");
+      const bids = has("bids") ? (other.prepare(`SELECT * FROM bids ${testCol ? "WHERE test = 0" : ""} ORDER BY created_at DESC, id DESC`).all() as BidRecord[]) : [];
+      const row = other.prepare("SELECT value FROM settings WHERE key = 'assumptions'").get() as { value: string } | undefined;
+      other.close();
+      let currency = "£";
+      try {
+        currency = (row && JSON.parse(row.value).currency) || "£";
+      } catch {
+        // keep the default
+      }
+      return { ...empty, currency, dofBids, bids };
+    } catch {
+      return empty;
+    }
+  });
+}
+
+// ---------- release clause test (own tables) ----------
+
+export function listClauseTests(): ClauseTestRecord[] {
+  return getDb().prepare("SELECT * FROM clause_tests ORDER BY slot, id").all() as ClauseTestRecord[];
+}
+
+export function listClauseOffers(): ClauseOfferRecord[] {
+  return getDb().prepare("SELECT * FROM clause_offers ORDER BY created_at, id").all() as ClauseOfferRecord[];
+}
+
+export function addClauseTest(t: { slot: number; position: string; status: string }): number {
+  const r = getDb().prepare("INSERT INTO clause_tests (slot, position, status) VALUES (@slot, @position, @status)").run(t);
+  return Number(r.lastInsertRowid);
+}
+
+const CLAUSE_TEST_FIELDS = ["club", "position", "status", "player_name", "value_text", "clause", "clause_type", "notes"] as const;
+export type ClauseTestField = (typeof CLAUSE_TEST_FIELDS)[number];
+
+export function updateClauseTest(id: number, fields: Partial<Record<ClauseTestField, string | number | null>>) {
+  const keys = CLAUSE_TEST_FIELDS.filter((k) => k in fields);
+  if (!keys.length) return;
+  getDb()
+    .prepare(`UPDATE clause_tests SET ${keys.map((k) => `${k} = @${k}`).join(", ")} WHERE id = @id`)
+    .run({ ...Object.fromEntries(keys.map((k) => [k, fields[k] ?? null])), id });
+}
+
+export function deleteClauseTest(id: number) {
+  const d = getDb();
+  d.transaction(() => {
+    d.prepare("DELETE FROM clause_offers WHERE test_id = ?").run(id);
+    d.prepare("DELETE FROM clause_tests WHERE id = ?").run(id);
+  })();
+}
+
+export interface NewClauseOffer {
+  test_id: number;
+  step: string;
+  upfront: number;
+  instalments: number;
+  addons: number;
+  answer: "accepted" | "countered" | "rejected";
+  counter: ClauseCounter | null;
+  notes: string;
+}
+
+export function saveClauseOffer(o: NewClauseOffer, id?: number): number {
+  const row = { ...o, counter: o.counter ? JSON.stringify(o.counter) : null };
+  const d = getDb();
+  if (id) {
+    d.prepare(
+      "UPDATE clause_offers SET step = @step, upfront = @upfront, instalments = @instalments, addons = @addons, answer = @answer, counter = @counter, notes = @notes WHERE id = @id",
+    ).run({ ...row, id });
+    return id;
+  }
+  const r = d
+    .prepare(
+      "INSERT INTO clause_offers (test_id, step, upfront, instalments, addons, answer, counter, notes) VALUES (@test_id, @step, @upfront, @instalments, @addons, @answer, @counter, @notes)",
+    )
+    .run(row);
+  return Number(r.lastInsertRowid);
+}
+
+export function deleteClauseOffer(id: number) {
+  getDb().prepare("DELETE FROM clause_offers WHERE id = ?").run(id);
 }

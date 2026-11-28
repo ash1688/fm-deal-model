@@ -74,6 +74,16 @@ export interface PlayerInput {
   scoutKnowledge: number | null; // 0-100, drives how masked attributes are
   currentStars: number | null; // 0-5
   potentialStars: number | null; // 0-5
+  /** Current ability estimated from the attribute grid (lib/engine/caModel.ts). */
+  estimatedCA: number | null;
+  /** Typical error of that estimate for this position (leave-one-out), in CA points. */
+  caError: number | null;
+  /** Position column the estimate used, e.g. "DC", "AMRL". */
+  caColumn: string;
+  /** The stored attribute read, so a real CA given later can teach the model. */
+  caSampleId: number | null;
+  /** Real CA if you know it (in-game editor / player database). Wins over the estimate. */
+  realCA: number | null;
   workRate: number | null; // midpoint if masked
   determination: number | null;
   workPermit: WorkPermit;
@@ -89,8 +99,18 @@ export interface Assumptions {
   instalmentCredit: number;
   /** How much the AI credits each £1 of add-on face value (0-1). */
   addOnCredit: number;
-  /** Perceived value of each 1% of sell-on, as a fraction of package value. */
+  /** Perceived value of each 1% of sell-on, as a fraction of package value. Used when sellOnMode is "value". */
   sellOnCreditPerPct: number;
+  /**
+   * "ca": each 1% of sell-on is worth sellOnCaBase × sellOnCaGrowth^(CA − 119), measured in the men's
+   * FM27 save (offer-weight tests, 2026-11-23). "value": the older share of the player's value.
+   * Falls back to "value" for a player with no real or estimated CA.
+   */
+  sellOnMode: "ca" | "value";
+  /** Cash worth of 1% of sell-on for a CA 119 player. */
+  sellOnCaBase: number;
+  /** Growth of that worth per CA point (1.05 = +5% per point, doubling about every 14). */
+  sellOnCaGrowth: number;
   /** League games per season, no cups: FM's appearance clauses count league games only. */
   leagueGamesPerSeason: number;
   currency: string;
@@ -100,6 +120,9 @@ export const DEFAULT_ASSUMPTIONS: Assumptions = {
   instalmentCredit: 0.9,
   addOnCredit: 0.5,
   sellOnCreditPerPct: 0.004,
+  sellOnMode: "value",
+  sellOnCaBase: 50000,
+  sellOnCaGrowth: 1.05,
   leagueGamesPerSeason: 22,
   currency: "£",
 };
@@ -340,6 +363,11 @@ export const EMPTY_PLAYER: PlayerInput = {
   scoutKnowledge: null,
   currentStars: null,
   potentialStars: null,
+  estimatedCA: null,
+  caError: null,
+  caColumn: "",
+  caSampleId: null,
+  realCA: null,
   workRate: null,
   determination: null,
   workPermit: "unknown",
@@ -401,6 +429,11 @@ export function normalisePlayer(raw: Partial<Record<keyof PlayerInput, unknown>>
   p.scoutKnowledge = num(raw.scoutKnowledge);
   p.currentStars = num(raw.currentStars);
   p.potentialStars = num(raw.potentialStars);
+  p.estimatedCA = num(raw.estimatedCA);
+  p.caError = num(raw.caError);
+  p.caColumn = str(raw.caColumn);
+  p.caSampleId = num(raw.caSampleId);
+  p.realCA = num(raw.realCA);
   p.workRate = num(raw.workRate);
   p.determination = num(raw.determination);
   p.workPermit = pick(raw.workPermit, ["ok", "needs", "unknown"] as const, "unknown");
@@ -467,6 +500,48 @@ export interface TrialRecord {
   model_snapshot: string;
   dof: string; // JSON TrialArm
   model: string; // JSON TrialArm
+  notes: string;
+  created_at: string;
+}
+
+/** The DOF's suggested bid for one player and the club's answer (DOF evaluate page). `data` is a JSON TrialArm. */
+export interface DofBidRecord {
+  id: number;
+  player_id: number | null;
+  player_name: string;
+  league: string;
+  data: string;
+  created_at: string;
+  updated_at: string;
+}
+
+// ---------- release clause test ----------
+
+/** One player in the release clause test. `clause` is R, the minimum fee release clause. */
+export interface ClauseTestRecord {
+  id: number;
+  slot: number;
+  club: string;
+  position: string;
+  status: string;
+  player_name: string;
+  value_text: string;
+  clause: number | null;
+  clause_type: string;
+  notes: string;
+  created_at: string;
+}
+
+/** One offer sent in the release clause test. `counter` is a JSON CounterOffer when they countered. */
+export interface ClauseOfferRecord {
+  id: number;
+  test_id: number;
+  step: string;
+  upfront: number;
+  instalments: number;
+  addons: number;
+  answer: "accepted" | "countered" | "rejected";
+  counter: string | null;
   notes: string;
   created_at: string;
 }
