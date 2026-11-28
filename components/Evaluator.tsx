@@ -693,7 +693,8 @@ function LogForm({ onSubmit, onCancel, cur }: { onSubmit: (outcome: string, coun
   const [outcome, setOutcome] = useState("accepted");
   const [counter, setCounter] = useState("");
   const [notes, setNotes] = useState("");
-  const [test, setTest] = useState(false);
+  // DOF test bids are real bids now: the DOF test page reads the real log, and DOF bids live on their own page.
+  const test = false;
   const [err, setErr] = useState("");
   const [done, setDone] = useState(false);
   if (done) return <div className="status ok">Logged.</div>;
@@ -707,9 +708,6 @@ function LogForm({ onSubmit, onCancel, cur }: { onSubmit: (outcome: string, coun
       </select>
       {outcome === "countered" && <input placeholder={`Their counter, total fee (e.g. ${cur}1.2M)`} value={counter} onChange={(e) => setCounter(e.target.value)} />}
       <input placeholder="Notes (optional)" value={notes} onChange={(e) => setNotes(e.target.value)} />
-      <label className="row small" title="Kept apart from the real bid log: test bids only calibrate the DOF test, and the real log never calibrates the test.">
-        <input type="checkbox" checked={test} onChange={(e) => setTest(e.target.checked)} /> Part of the DOF test
-      </label>
       {err && <div className="status err">{err}</div>}
       <div className="row">
         <button

@@ -209,3 +209,9 @@ td.bad { color: var(--bad); }
 .lightbox-nav.prev { left: 10px; }
 .lightbox-nav.next { right: 10px; }
 @media (max-width: 600px) { .lightbox-stage { padding: 0 8px; } }
+
+/* DOF test comparison */
+.verdict.big { font-size: 15px; padding: 10px 12px; }
+.checks { display: flex; flex-direction: column; gap: 3px; margin-top: 8px; font-size: 13px; }
+.checks .good, td.good { color: var(--good); }
+.checks .bad, td.bad { color: var(--bad); }

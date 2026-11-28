@@ -504,6 +504,17 @@ export interface TrialRecord {
   created_at: string;
 }
 
+/** The DOF's suggested bid for one player and the club's answer (DOF evaluate page). `data` is a JSON TrialArm. */
+export interface DofBidRecord {
+  id: number;
+  player_id: number | null;
+  player_name: string;
+  league: string;
+  data: string;
+  created_at: string;
+  updated_at: string;
+}
+
 export function normaliseTrialBid(raw: unknown): TrialBid | null {
   if (!raw || typeof raw !== "object") return null;
   const c = normaliseCounter(raw as Record<string, unknown>);

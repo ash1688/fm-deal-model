@@ -54,27 +54,33 @@ export function closedPackage(arm: TrialArm): TrialBid | null {
   return null;
 }
 
-function armResult(arm: TrialArm, snap: BidSnapshot | null): ArmResult {
+export function armResult(arm: TrialArm, snap: BidSnapshot | null): ArmResult {
   const closed = closedPackage(arm);
   const done = !!arm.bid && !!arm.outcome && (arm.outcome !== "countered" || !!arm.counter);
   const cost = closed && snap ? packageCost(closed, snap.assumptions, snap.valuation.expected) : null;
   return { arm, closed, cost, done };
 }
 
+/** model minus DOF, when both closed. Negative means the model was cheaper. */
+export function costDiff(dof: ArmResult, model: ArmResult): PackageCost | null {
+  return dof.cost && model.cost
+    ? {
+        guaranteed: model.cost.guaranteed - dof.cost.guaranteed,
+        headline: model.cost.headline - dof.cost.headline,
+        perceived: model.cost.perceived - dof.cost.perceived,
+      }
+    : null;
+}
+
 export function viewTrial(t: TrialRecord): TrialView {
   const snapshot = parseSnapshot(t.model_snapshot);
   const dof = armResult(parseArm(t.dof), snapshot);
   const model = armResult(parseArm(t.model), snapshot);
-  const diff =
-    dof.cost && model.cost
-      ? {
-          guaranteed: model.cost.guaranteed - dof.cost.guaranteed,
-          headline: model.cost.headline - dof.cost.headline,
-          perceived: model.cost.perceived - dof.cost.perceived,
-        }
-      : null;
-  return { trial: t, snapshot, dof, model, complete: dof.done && model.done, diff };
+  return { trial: t, snapshot, dof, model, complete: dof.done && model.done, diff: costDiff(dof, model) };
 }
+
+/** What the summary needs from one player: both sides and the valuation they were costed with. */
+export type PairLike = Pick<TrialView, "snapshot" | "dof" | "model" | "complete" | "diff">;
 
 export interface ArmSummary {
   sent: number;
@@ -126,7 +132,7 @@ function armSummary(results: ArmResult[]): ArmSummary {
   };
 }
 
-function saving(pairs: TrialView[], key: keyof PackageCost): Saving {
+function saving(pairs: PairLike[], key: keyof PackageCost): Saving {
   const diffs = pairs.map((p) => p.diff![key]);
   const dofTotal = pairs.reduce((s, p) => s + p.dof.cost![key], 0);
   const total = diffs.reduce((s, d) => s + d, 0);
@@ -134,7 +140,10 @@ function saving(pairs: TrialView[], key: keyof PackageCost): Saving {
 }
 
 export function summariseTrials(trials: TrialRecord[]): TrialSummary {
-  const views = trials.map(viewTrial);
+  return summariseViews(trials.map(viewTrial));
+}
+
+export function summariseViews(views: PairLike[]): TrialSummary {
   const complete = views.filter((v) => v.complete);
   const matched = complete.filter((v) => v.diff);
   const opening = { aboveMax: 0, inBand: 0, belowOpening: 0, n: 0 };

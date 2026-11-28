@@ -16,6 +16,7 @@ import {
   TrialArm,
   TrialArmId,
   TrialRecord,
+  DofBidRecord,
 } from "./types";
 
 import { dbPathFor, getActiveSave, SaveId, saveInfo, SAVES } from "./saves";
@@ -56,6 +57,21 @@ const TRIALS_TABLE = `
       model TEXT NOT NULL DEFAULT '{}',
       notes TEXT NOT NULL DEFAULT '',
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );`;
+
+/**
+ * The DOF's suggested bid and the club's answer, one row per player. Kept in its own table so it never
+ * reaches the bid log, calibration or Insights: the DOF test page is the only thing that reads it.
+ */
+const DOF_BIDS_TABLE = `
+    CREATE TABLE IF NOT EXISTS dof_bids (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      player_id INTEGER UNIQUE REFERENCES players(id) ON DELETE SET NULL,
+      player_name TEXT NOT NULL,
+      league TEXT NOT NULL DEFAULT '',
+      data TEXT NOT NULL DEFAULT '{}',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     );`;
 
 export function getDb(): Database.Database {
@@ -102,6 +118,7 @@ export function getDb(): Database.Database {
     );
     ${TRIALS_TABLE}
     ${CA_SAMPLES_TABLE}
+    ${DOF_BIDS_TABLE}
   `);
   migrateBidOutcomes(db);
   addCounterColumns(db);
@@ -588,4 +605,69 @@ export function getCaTests<T>(): T[] {
 
 export function saveCaTests(tests: unknown[]) {
   setSetting("caTests", tests);
+}
+
+// ---------- DOF bids (DOF test, own table) ----------
+
+export function listDofBids(): DofBidRecord[] {
+  return getDb().prepare("SELECT * FROM dof_bids ORDER BY updated_at DESC, id DESC").all() as DofBidRecord[];
+}
+
+export function getDofBidForPlayer(playerId: number): DofBidRecord | undefined {
+  return getDb().prepare("SELECT * FROM dof_bids WHERE player_id = ?").get(playerId) as DofBidRecord | undefined;
+}
+
+/** One DOF bid per player: a second save for the same player replaces the first. */
+export function saveDofBid(b: { player_id: number; player_name: string; league: string; data: TrialArm }): number {
+  const d = getDb();
+  d.prepare(
+    `INSERT INTO dof_bids (player_id, player_name, league, data) VALUES (@player_id, @player_name, @league, @data)
+     ON CONFLICT(player_id) DO UPDATE SET player_name = excluded.player_name, league = excluded.league, data = excluded.data, updated_at = datetime('now')`,
+  ).run({ ...b, data: JSON.stringify(b.data) });
+  return (d.prepare("SELECT id FROM dof_bids WHERE player_id = ?").get(b.player_id) as { id: number }).id;
+}
+
+export function deleteDofBid(id: number) {
+  getDb().prepare("DELETE FROM dof_bids WHERE id = ?").run(id);
+}
+
+export interface DofTestSave {
+  save: SaveId;
+  label: string;
+  currency: string;
+  dofBids: DofBidRecord[];
+  /** Real bids only: the model's side is what the system actually bid. */
+  bids: BidRecord[];
+}
+
+/**
+ * Every save's DOF bids and real bid log, for the comparison across saves. The other save's file is
+ * opened read-only, so looking at the totals never creates or migrates a database.
+ */
+export function listDofTestAcrossSaves(): DofTestSave[] {
+  const active = getActiveSave();
+  return SAVES.map((s) => {
+    const empty: DofTestSave = { save: s.id, label: s.label, currency: "£", dofBids: [], bids: [] };
+    if (s.id === active) return { ...empty, currency: getAssumptions().currency, dofBids: listDofBids(), bids: listBids() };
+    const file = dbPathFor(s.id);
+    if (!fs.existsSync(file)) return empty;
+    try {
+      const other = new Database(file, { readonly: true });
+      const has = (t: string) => !!other.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(t);
+      const dofBids = has("dof_bids") ? (other.prepare("SELECT * FROM dof_bids ORDER BY updated_at DESC, id DESC").all() as DofBidRecord[]) : [];
+      const testCol = has("bids") && (other.prepare("PRAGMA table_info(bids)").all() as { name: string }[]).some((c) => c.name === "test");
+      const bids = has("bids") ? (other.prepare(`SELECT * FROM bids ${testCol ? "WHERE test = 0" : ""} ORDER BY created_at DESC, id DESC`).all() as BidRecord[]) : [];
+      const row = other.prepare("SELECT value FROM settings WHERE key = 'assumptions'").get() as { value: string } | undefined;
+      other.close();
+      let currency = "£";
+      try {
+        currency = (row && JSON.parse(row.value).currency) || "£";
+      } catch {
+        // keep the default
+      }
+      return { ...empty, currency, dofBids, bids };
+    } catch {
+      return empty;
+    }
+  });
 }
