@@ -63,6 +63,22 @@ export function insertLoggedOffers(
   return added;
 }
 
+/** Re-read offers still marked new, so a change in how the logger is read reaches rows already stored. Returns how many changed. */
+export function refreshLoggedOffers(offers: { file: string; toes: string; outcomeGuess: string; data: unknown }[]): number {
+  const d = db();
+  const stmt = d.prepare(
+    `UPDATE logged_offers SET data = ?, outcome_guess = ? WHERE file = ? AND toes = ? AND status = 'new' AND (data <> ? OR outcome_guess <> ?)`,
+  );
+  let changed = 0;
+  d.transaction(() => {
+    for (const o of offers) {
+      const data = JSON.stringify(o.data);
+      changed += stmt.run(data, o.outcomeGuess, o.file, o.toes, data, o.outcomeGuess).changes;
+    }
+  })();
+  return changed;
+}
+
 export function listLoggedOffers(): LoggedOfferRecord[] {
   return db().prepare("SELECT * FROM logged_offers ORDER BY at DESC, id DESC").all() as LoggedOfferRecord[];
 }

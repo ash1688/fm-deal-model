@@ -31,7 +31,7 @@ interface Offer {
   club: string;
   status: "new" | "added" | "ignored";
   outcome: string | null;
-  outcomeGuess: "countered" | "accepted?" | "unknown";
+  outcomeGuess: "countered" | "accepted?" | "rejected" | "unknown";
   bidId: number | null;
   submitted: boolean;
   bid: Terms;
@@ -103,7 +103,7 @@ export default function LoggerPage() {
     load();
   }
 
-  const pick = (o: Offer) => choice[o.id] ?? { outcome: o.outcomeGuess === "countered" ? "countered" : o.outcomeGuess === "accepted?" ? "accepted" : "", test: false };
+  const pick = (o: Offer) => choice[o.id] ?? { outcome: o.outcomeGuess === "countered" ? "countered" : o.outcomeGuess === "accepted?" ? "accepted" : o.outcomeGuess === "rejected" ? "rejected" : "", test: false };
 
   async function add(o: Offer) {
     const c = pick(o);

@@ -1,5 +1,5 @@
 import { addBid, getPlayer, listPlayers, saveCounter } from "./db";
-import { LoggedOfferRecord, getLoggedOffer, insertLoggedOffers, listLoggedOffers, setLoggedOfferStatus } from "./loggerDb";
+import { LoggedOfferRecord, getLoggedOffer, insertLoggedOffers, listLoggedOffers, refreshLoggedOffers, setLoggedOfferStatus } from "./loggerDb";
 import { perceivedValue } from "./engine/deal";
 import { LoggedOffer, OfferTerms, headline, readAllLoggedOffers } from "./loggerImport";
 import { evaluate } from "./service";
@@ -12,10 +12,10 @@ import { BID_OUTCOMES, BidOutcome, BidSnapshot, CounterOffer } from "./types";
 
 export function scanLogger() {
   const { folders, offers } = readAllLoggedOffers();
-  const added = insertLoggedOffers(
-    offers.map((o) => ({ file: o.file, toes: o.toes, at: o.at, player: o.player, club: o.club, outcomeGuess: o.outcomeGuess, data: o })),
-  );
-  return { folders, found: offers.length, added };
+  const rows = offers.map((o) => ({ file: o.file, toes: o.toes, at: o.at, player: o.player, club: o.club, outcomeGuess: o.outcomeGuess, data: o }));
+  const added = insertLoggedOffers(rows);
+  const updated = refreshLoggedOffers(rows);
+  return { folders, found: offers.length, added, updated };
 }
 
 function nameKey(s: string) {

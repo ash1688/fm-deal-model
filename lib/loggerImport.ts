@@ -10,10 +10,16 @@ import { parseMoney } from "./engine/format";
  * A snapshot is written when you press a button in the talks dialog. Within one offer screen (TOES):
  *   Suggest Terms → Accept Demands, no Make Offer  = the club countered; the Accept Demands
  *                                                     snapshot shows their terms
+ *   Suggest Terms → Withdraw, same terms           = the club said "not enough" and you withdrew
+ *                                                     (FM's button code ngcn, read as cancel)
+ *   Suggest Terms → Withdraw, different terms      = the club countered and you walked away; the
+ *                                                     Withdraw snapshot shows their terms
  *   Suggest Terms → Make Offer                     = usually accepted (how every accepted test bid
  *                                                     looked), but a rejection arrives in the inbox,
  *                                                     which the logger can't see: check it
  *   Make Offer alone                               = outcome unknown
+ * The club answers in the DOF chat as soon as Suggest Terms is pressed, so a turned-down bid only
+ * shows in the log if you withdraw it rather than pressing Make Offer anyway.
  */
 
 export type LoggedClauseKind = "apps" | "goals" | "caps" | "perApp" | "award" | "other";
@@ -39,7 +45,7 @@ export interface OfferTerms {
 
 export interface LoggedPress {
   time: string; // HH:MM:SS.mmm from the row
-  button: string; // "Suggest Terms" | "Make Offer" | "Accept Demands" | other code
+  button: string; // "Suggest Terms" | "Make Offer" | "Accept Demands" | "Withdraw" | other code
   terms: OfferTerms;
   summary: string;
 }
@@ -54,7 +60,7 @@ export interface LoggedOffer {
   bid: OfferTerms;
   counter: OfferTerms | null;
   submitted: boolean;
-  outcomeGuess: "countered" | "accepted?" | "unknown";
+  outcomeGuess: "countered" | "accepted?" | "rejected" | "unknown";
   presses: LoggedPress[];
 }
 
@@ -160,7 +166,7 @@ export function headline(t: OfferTerms): number {
 
 // ---------- files ----------
 
-const BUTTONS: Record<string, string> = { ngts: "Suggest Terms", ngsu: "Make Offer", ngad: "Accept Demands", ngcn: "Finalise" };
+const BUTTONS: Record<string, string> = { ngts: "Suggest Terms", ngsu: "Make Offer", ngad: "Accept Demands", ngcn: "Withdraw" };
 
 /** "events-20261123-193720.csv" → "2026-11-23". */
 function fileDate(file: string): string | null {
@@ -202,14 +208,19 @@ export function parseLogFile(text: string, file: string): LoggedOffer[] {
   const date = fileDate(file);
   const out: LoggedOffer[] = [];
   for (const [toes, e] of byToes) {
-    const presses = e.presses.filter((p) => p.button !== "Finalise");
+    const presses = e.presses;
     if (!presses.length || !e.player) continue;
     const ad = [...presses].reverse().find((p) => p.button === "Accept Demands");
     const submitted = presses.some((p) => p.button === "Make Offer");
+    const wd = !ad && !submitted ? [...presses].reverse().find((p) => p.button === "Withdraw") : undefined;
     // The bid is what you last had on screen before the club's terms replaced it.
-    const before = ad ? presses.slice(0, presses.indexOf(ad)) : presses;
+    const cut = ad ?? wd;
+    const before = cut ? presses.slice(0, presses.indexOf(cut)) : presses;
     const bidPress = [...before].reverse().find((p) => p.button === "Make Offer" || p.button === "Suggest Terms") ?? presses[0];
     const suggested = presses.some((p) => p.button === "Suggest Terms");
+    // Withdrawn with the club's own terms on screen = they countered; with your terms still there = "not enough".
+    const wdCounter = wd && wd !== bidPress && Math.abs(headline(wd.terms) - headline(bidPress.terms)) > 0.5 ? wd : undefined;
+    const counterPress = ad ?? wdCounter;
     out.push({
       file,
       toes,
@@ -217,9 +228,10 @@ export function parseLogFile(text: string, file: string): LoggedOffer[] {
       player: e.player,
       club: e.club,
       bid: bidPress.terms,
-      counter: ad && ad !== bidPress ? ad.terms : null,
+      counter: counterPress && counterPress !== bidPress ? counterPress.terms : null,
       submitted,
-      outcomeGuess: ad && !submitted ? "countered" : submitted && suggested ? "accepted?" : "unknown",
+      outcomeGuess:
+        ad && !submitted ? "countered" : wdCounter ? "countered" : wd && suggested ? "rejected" : submitted && suggested ? "accepted?" : "unknown",
       presses,
     });
   }
