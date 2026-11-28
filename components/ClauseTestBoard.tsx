@@ -6,6 +6,7 @@ import {
   ClausePlayerSummary,
   ClauseStep,
   counterOf,
+  MAX_CLAUSE,
   plannedTest1,
   Room,
   ROOM_LABEL,
@@ -199,6 +200,13 @@ function PlayerCard({ t, offers, s, cur }: { t: ClauseTestRecord; offers: Clause
         {input("clause_type", "Clause type", "Minimum fee, all clubs")}
         {input("notes", "Notes (swaps from the draw, budget raised…)", "e.g. no Star Player GK with a sane clause, took Important Player", true)}
       </div>
+
+      {R && R > MAX_CLAUSE && (
+        <div className="verdict bad">
+          Clause over {money(MAX_CLAUSE, cur)}: the plan skips this player. Take the next one you&apos;d give this position and status, or step the status
+          down, and note the swap.
+        </div>
+      )}
 
       <h3 className="small" style={{ margin: "14px 0 6px" }}>
         TEST 1 · IS THERE WIGGLE ROOM?

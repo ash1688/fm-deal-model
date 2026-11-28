@@ -14,6 +14,9 @@ export const TEST2_STEPS: { step: ClauseStep; label: string }[] = [
   { step: "2C", label: "2C · under R and structured" },
 ];
 
+/** Clauses above this are skipped (user, 2026-11-28): swap the player as the plan says. */
+export const MAX_CLAUSE = 150_000_000;
+
 /** The draw from the plan (seed 20261128): slot = club's finishing position last season. */
 export const CLAUSE_DRAW: { slot: number; position: string; status: string }[] = [
   { slot: 1, position: "GK", status: "Star Player" },
