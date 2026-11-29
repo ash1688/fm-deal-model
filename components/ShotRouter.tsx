@@ -95,8 +95,20 @@ export function ShotCapture({
       const r = await fetch("/api/extract", { method: "POST", body: fd });
       const d = await r.json();
       if (!r.ok) throw new Error(d.error);
-      onRead(section === "dof" ? d.dof : d.counter);
-      setStatus({ kind: "ok", text: section === "dof" ? "Suggestion read – check the figures." : "Counter read – check the figures." });
+      const got = (section === "dof" ? d.dof : d.counter) as { upfront?: number; instalments?: number; addons?: number; opening?: number | null; source?: string | null };
+      // A read that found nothing used to report success and leave the fields blank.
+      if (!got || !(got.upfront || got.instalments || got.addons || got.opening))
+        throw new Error(section === "dof" ? "Couldn't find his suggestion or an offer on that screenshot." : "Couldn't find their counter on that screenshot.");
+      onRead(got);
+      setStatus({
+        kind: "ok",
+        text:
+          section === "counter"
+            ? "Counter read – check the figures."
+            : got.source === "form"
+              ? "No advice bubbles on that shot, so I read the offer form – check the figures."
+              : "Suggestion read – check the figures.",
+      });
     } catch (e) {
       setStatus({ kind: "err", text: `${(e as Error).message} You can type the figures in instead.` });
     }
