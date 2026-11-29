@@ -58,6 +58,8 @@ export interface DofSuggestion extends CounterOffer {
   opening: number | null;
   ceiling: number | null;
   clauses: string;
+  /** Read from his advice bubbles, or from the offer form when the bubbles report a result instead. */
+  source: "advice" | "form" | null;
 }
 
 export async function extractDofSuggestion(s: AISettings, images: ImageInput[]): Promise<DofSuggestion> {
@@ -70,7 +72,8 @@ export async function extractDofSuggestion(s: AISettings, images: ImageInput[]):
       : Array.isArray(json.addons)
         ? json.addons.map((c) => `${(c as { label?: string }).label ?? ""}`.trim()).filter(Boolean).join("; ")
         : "";
-  return { ...normaliseCounter(json), opening: num(json.opening), ceiling: num(json.ceiling), clauses };
+  const source = json.source === "advice" || json.source === "form" ? json.source : null;
+  return { ...normaliseCounter(json), opening: num(json.opening), ceiling: num(json.ceiling), clauses, source };
 }
 
 const REVIEW_SYSTEM =`You are reviewing a Football Manager transfer pricing model against a log of real bids and how the AI clubs responded. Be concrete and numbers-led. Short bullet points. British English.`;
