@@ -7,3 +7,6 @@ data/active-save.json
 data/steam-shots.json
 tsconfig.tsbuildinfo
 .claude/settings.local.json
+
+# Video project files (not part of the app)
+video/
