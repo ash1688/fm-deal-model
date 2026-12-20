@@ -6,6 +6,7 @@ import { ToastStack, useToasts } from "./Toasts";
 import ShotSlot, { EMPTY_SLOT, SlotState, imagesFromClipboard, usePasteFocus } from "./ShotSlot";
 import { clauseDetail, money } from "@/lib/engine/format";
 import { totalCost } from "@/lib/engine/valuation";
+import { bidJson } from "@/lib/engine/bidJson";
 import { DealOffer, EMPTY_PLAYER, PlayerInput, ShotSection, Valuation, DealAdvice } from "@/lib/types";
 import { CA_COLUMN_LABEL, CaColumn } from "@/lib/engine/caModel";
 import { Pronouns, pronounsFor, SHE } from "@/lib/pronouns";
@@ -633,7 +634,7 @@ function Results({
         </div>
         <div className="grid cols-3">
           {ev.deal.offers.map((o) => (
-            <OfferCard key={o.tier} o={o} cur={cur} onLog={onLog} />
+            <OfferCard key={o.tier} o={o} cur={cur} player={player} onLog={onLog} />
           ))}
         </div>
         <ul className="notes" style={{ marginTop: 12 }}>
@@ -651,13 +652,44 @@ function Results({
 function OfferCard({
   o,
   cur,
+  player,
   onLog,
 }: {
   o: DealOffer;
   cur: string;
+  player: PlayerInput;
   onLog: (offer: DealOffer, outcome: string, counter: string, notes: string, custom?: undefined, test?: boolean) => Promise<void>;
 }) {
   const [open, setOpen] = useState(false);
+  const [copied, setCopied] = useState("");
+  // For the FM plugin's "Use tool's bid" button: it reads this JSON from the clipboard and fills the offer.
+  // Copies synchronously inside the click (hidden textarea + execCommand), which Firefox always allows;
+  // navigator.clipboard is only the fallback. Each click gets a fresh, timed message so a dud click shows.
+  const copyBid = () => {
+    const text = JSON.stringify(bidJson(o, player));
+    const at = new Date().toLocaleTimeString();
+    const done = `Copied ${money(o.upfront, cur)} bid at ${at} – press Use tool's bid in FM`;
+    let ok = false;
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      ok = document.execCommand("copy");
+      ta.remove();
+    } catch {
+      ok = false;
+    }
+    if (ok) return setCopied(done);
+    if (!navigator.clipboard) return setCopied(`Copy failed at ${at} – the browser blocked the clipboard`);
+    navigator.clipboard.writeText(text).then(
+      () => setCopied(done),
+      (e: Error) => setCopied(`Copy failed at ${at}: ${e.message}`),
+    );
+  };
   return (
     <div className={`offer ${o.tier}`}>
       <div className="tier">{o.tier === "max" ? "Max (walk away)" : o.tier}</div>
@@ -688,6 +720,10 @@ function OfferCard({
         <span>{o.sellOnPct}%</span>
       </div>
       <div className="muted small">Model thinks AI credits this as {money(o.perceived, cur)}</div>
+      <button className="small" onClick={copyBid} title="Copy this bid as JSON for the FM plugin">
+        Copy bid
+      </button>
+      {copied && <div className="muted small">{copied}</div>}
       {!open ? (
         <button className="small" onClick={() => setOpen(true)}>
           Log this bid
