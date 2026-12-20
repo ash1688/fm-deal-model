@@ -19,7 +19,7 @@ public class Driver : MonoBehaviour
     static bool warnedNoMakeOffer;
 
     static VisualElement panel, makeOffer, makeOfferLabel;
-    static bool loggedSize;
+    static bool loggedSize, loggedApplied;
     static VisualElement holder;
     static Button button;
     static Label message;
@@ -164,10 +164,13 @@ public class Driver : MonoBehaviour
     {
         try
         {
+            // Make Offer is an SIButton with FM's flex-grow-class, so it stretches across the row. Grow the
+            // same way, so the two share the row and are the same size.
             holder.style.flexDirection = new StyleEnum<FlexDirection>(FlexDirection.Column);
-            holder.style.alignItems = new StyleEnum<Align>(Align.FlexStart);
-            holder.style.maxWidth = new StyleLength(240f);
-            holder.style.flexShrink = new StyleFloat(0f);
+            holder.style.alignItems = new StyleEnum<Align>(Align.Stretch);
+            holder.style.flexGrow = new StyleFloat(1f);
+            holder.style.flexShrink = new StyleFloat(1f);
+            holder.style.flexBasis = new StyleLength(0f);
             holder.style.marginRight = new StyleLength(40f);
             holder.style.marginLeft = new StyleLength(8f);
 
@@ -192,7 +195,7 @@ public class Driver : MonoBehaviour
             message.style.fontSize = new StyleLength(12f);
             message.style.color = new StyleColor(new Color(1f, 0.85f, 0.4f));
             message.style.whiteSpace = new StyleEnum<WhiteSpace>(WhiteSpace.Normal);
-            message.style.maxWidth = new StyleLength(240f);
+            message.style.maxWidth = new StyleLength(new Length(100f, LengthUnit.Percent));
             message.style.overflow = new StyleEnum<Overflow>(Overflow.Hidden);
         }
         catch (Exception e) { Plugin.L.LogWarning($"Style: {e.Message}"); }
@@ -235,6 +238,13 @@ public class Driver : MonoBehaviour
         button.style.borderBottomRightRadius = new StyleLength(radius);
         button.style.fontSize = new StyleLength(font);
         button.style.unityFontStyleAndWeight = new StyleEnum<FontStyle>(weight);
+        button.style.flexGrow = new StyleFloat(1f);
+        if (loggedSize && !loggedApplied && button.layout.height > 4f)
+        {
+            loggedApplied = true;
+            Plugin.L.LogInfo($"Our button laid out at {button.layout.width:0}x{button.layout.height:0}, " +
+                             $"Make Offer at {(box?.layout.width ?? 0f):0}x{(box?.layout.height ?? 0f):0}");
+        }
         if (!loggedSize && box != null && box.layout.height > 4f)
         {
             loggedSize = true;
