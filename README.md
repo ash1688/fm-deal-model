@@ -1,5 +1,7 @@
 # FM Deal Maker
 
+**Website: [ash1688.github.io/fm-deal-model](https://ash1688.github.io/fm-deal-model/)**: what it does, how to get started, and the optional FM27 mods.
+
 Brighton-style transfer valuation and deal structuring for Football Manager. Feed it a player and it estimates what the selling AI will want, then builds opening, target and walk-away offers out of up-front cash, instalments, add-on clauses and sell-on. Every bid you log is saved with a full snapshot, so over time the model calibrates itself to your save and suggests changes to its own multipliers.
 
 It runs on your own machine. Nothing leaves it unless you turn on AI screenshot reading, and then only the screenshots you paste go to the provider you chose.
