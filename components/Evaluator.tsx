@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ToastStack, useToasts } from "./Toasts";
 import ShotSlot, { EMPTY_SLOT, SlotState, imagesFromClipboard, usePasteFocus } from "./ShotSlot";
@@ -8,6 +8,10 @@ import { clauseDetail, money } from "@/lib/engine/format";
 import { totalCost } from "@/lib/engine/valuation";
 import { DealOffer, EMPTY_PLAYER, PlayerInput, ShotSection, Valuation, DealAdvice } from "@/lib/types";
 import { CA_COLUMN_LABEL, CaColumn } from "@/lib/engine/caModel";
+import { Pronouns, pronounsFor, SHE } from "@/lib/pronouns";
+
+/** She/he for the active save, so the men's save doesn't read "her". */
+const Who = createContext<Pronouns>(SHE);
 
 /** What /api/extract returns alongside a profile read. */
 type CaRead =
@@ -124,7 +128,7 @@ const GROUPS: { title: string; fields: FieldDef[] }[] = [
   {
     title: "Your plan",
     fields: [
-      { k: "intendedRole", label: "Role you'd give her", type: "select", options: [["starter", "1st choice starter"], ["rotation", "Rotation"], ["backup", "3rd choice backup"], ["cup", "Cup / dead rubbers"], ["youth", "Youth / loan out"]] },
+      { k: "intendedRole", label: "Role you'd give {them}", type: "select", options: [["starter", "1st choice starter"], ["rotation", "Rotation"], ["backup", "3rd choice backup"], ["cup", "Cup / dead rubbers"], ["youth", "Youth / loan out"]] },
       { k: "plan", label: "Plan", type: "select", options: [["keeper", "Keep (squad player)"], ["trading", "Trading asset"]] },
       { k: "notes", label: "Notes", type: "textarea" },
     ],
@@ -135,7 +139,8 @@ function sameName(a?: string | null, b?: string | null) {
   return (a || "").trim().toLowerCase() === (b || "").trim().toLowerCase();
 }
 
-export default function Evaluator({ initial, playerId: initialId }: { initial?: PlayerInput; playerId?: number }) {
+export default function Evaluator({ initial, playerId: initialId, activeSave }: { initial?: PlayerInput; playerId?: number; activeSave: string }) {
+  const who = pronounsFor(activeSave);
   const router = useRouter();
   const [player, setPlayer] = useState<PlayerInput>(initial ?? EMPTY_PLAYER);
   const [playerId, setPlayerId] = useState<number | undefined>(initialId);
@@ -271,7 +276,7 @@ export default function Evaluator({ initial, playerId: initialId }: { initial?: 
       push(
         "info",
         `CA estimate ${ca.estimate.ca} ±${ca.estimate.error} (${CA_COLUMN_LABEL[ca.estimate.column]}${ca.estimate.source === "learned" ? ", learned weights" : ""}${
-          ca.estimate.filled?.length ? `; ${ca.estimate.filled.length} hidden filled from his average` : ""
+          ca.estimate.filled?.length ? `; ${ca.estimate.filled.length} hidden filled from ${who.their} average` : ""
         })`,
       );
     else push("info", `No CA estimate – too many hidden attributes: ${ca.missing.slice(0, 4).join(", ")}${ca.missing.length > 4 ? "…" : ""}`);
@@ -404,6 +409,7 @@ export default function Evaluator({ initial, playerId: initialId }: { initial?: 
   const anyFiles = SECTIONS.some((s) => slots[s].files.length);
 
   return (
+    <Who.Provider value={who}>
     <div>
       <ToastStack toasts={toasts} dismiss={dismiss} />
       <div className="row" style={{ marginBottom: 12 }}>
@@ -479,25 +485,28 @@ export default function Evaluator({ initial, playerId: initialId }: { initial?: 
         </div>
 
         <div>
-          {!ev && <div className="panel muted">Enter a transfer value (or a club price hint) to price her.</div>}
+          {!ev && <div className="panel muted">Enter a transfer value (or a club price hint) to price {who.them}.</div>}
           {ev && <Results ev={ev} player={player} cur={cur} padder={padder} setPadder={setPadder} perApp={perApp} setPerApp={setPerApp} maxThresholds={maxThresholds} setMaxThresholds={setMaxThresholds} onLog={logBid} />}
         </div>
       </div>
     </div>
+    </Who.Provider>
   );
 }
 
 function Field({ def, value, onChange }: { def: FieldDef; value: unknown; onChange: (v: unknown) => void }) {
+  const who = useContext(Who);
+  const label = def.label.replace("{them}", who.them);
   if (def.type === "check")
     return (
       <div className="field check">
         <input id={def.k} type="checkbox" checked={!!value} onChange={(e) => onChange(e.target.checked)} />
-        <label htmlFor={def.k}>{def.label}</label>
+        <label htmlFor={def.k}>{label}</label>
       </div>
     );
   return (
     <div className={`field${def.type === "textarea" || ("wide" in def && def.wide) ? " wide" : ""}`}>
-      <label>{def.label}</label>
+      <label>{label}</label>
       {def.type === "select" ? (
         <select value={String(value ?? "")} onChange={(e) => onChange(e.target.value)}>
           {def.options.map(([v, l]) => (
@@ -543,6 +552,7 @@ function Results({
   setMaxThresholds: (b: boolean) => void;
   onLog: (offer: DealOffer | null, outcome: string, counter: string, notes: string, custom?: Record<string, number>, test?: boolean) => Promise<void>;
 }) {
+  const who = useContext(Who);
   const v = ev.valuation;
   const target = ev.deal.offers.find((o) => o.tier === "target");
   const cost = target ? totalCost(player, target.guaranteed) : null;
@@ -614,7 +624,7 @@ function Results({
           <label className="row small" title="Put the appearance and goal clauses at FM's max of 50, so they rarely pay out.">
             <input type="checkbox" checked={maxThresholds} onChange={(e) => setMaxThresholds(e.target.checked)} /> Max thresholds (50)
           </label>
-          <label className="row small" title="A small fee for each of her first league games. Small clubs ask for it on youngsters; untick it if they don't.">
+          <label className="row small" title={`A small fee for each of ${who.their} first league games. Small clubs ask for it on youngsters; untick it if they don't.`}>
             <input type="checkbox" checked={perApp} onChange={(e) => setPerApp(e.target.checked)} /> Per-appearance fee
           </label>
           <label className="row small">

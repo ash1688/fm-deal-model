@@ -87,7 +87,7 @@ export function ShotCapture({
   const el = useRef<HTMLDivElement>(null);
 
   async function read(file: File) {
-    setStatus({ kind: "busy", text: section === "dof" ? "Reading his suggestion…" : "Reading their counter…" });
+    setStatus({ kind: "busy", text: section === "dof" ? "Reading the DOF's suggestion…" : "Reading their counter…" });
     try {
       const fd = new FormData();
       fd.append("section", section);
@@ -98,7 +98,7 @@ export function ShotCapture({
       const got = (section === "dof" ? d.dof : d.counter) as { upfront?: number; instalments?: number; addons?: number; opening?: number | null; source?: string | null };
       // A read that found nothing used to report success and leave the fields blank.
       if (!got || !(got.upfront || got.instalments || got.addons || got.opening))
-        throw new Error(section === "dof" ? "Couldn't find his suggestion or an offer on that screenshot." : "Couldn't find their counter on that screenshot.");
+        throw new Error(section === "dof" ? "Couldn't find the DOF's suggestion or an offer on that screenshot." : "Couldn't find their counter on that screenshot.");
       onRead(got);
       setStatus({
         kind: "ok",

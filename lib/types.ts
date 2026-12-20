@@ -479,10 +479,10 @@ export interface TrialArm {
   bid: TrialBid | null;
   outcome: TrialOutcome | null;
   counter: TrialBid | null;
-  /** DOF only: the opening fee he suggested and the "don't go above" ceiling. */
+  /** DOF only: the opening fee the DOF suggested and the "don't go above" ceiling. */
   opening: number | null;
   ceiling: number | null;
-  /** DOF only: his clauses as he worded them, for the record. */
+  /** DOF only: their clauses as the DOF worded them, for the record. */
   clauses: string;
   notes: string;
   /** Model only: the test bid this arm logged in the bid log. */

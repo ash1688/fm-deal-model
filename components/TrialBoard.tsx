@@ -301,8 +301,8 @@ function ArmPanel({
             <ShotCapture
               id={dofBox}
               section="dof"
-              title="His suggestion"
-              hint="Snip the offer screen with Hudson's bubbles and press Ctrl+V. It fills the fields below."
+              title="Your DOF's suggestion"
+              hint="Snip the offer screen with your DOF's bubbles and press Ctrl+V. It fills the fields below."
               onRead={(d) => {
                 const s = d as { opening?: number | null; ceiling?: number | null; clauses?: string } & TrialBid;
                 if (s.opening) setOpening(money(s.opening, cur).replace(cur, ""));
@@ -316,7 +316,7 @@ function ArmPanel({
           {arm === "dof" && (
             <div className="fields">
               <div className="field">
-                <label>His opening figure ({cur})</label>
+                <label>Their opening figure ({cur})</label>
                 <input inputMode="decimal" placeholder="e.g. 1M" value={opening} onChange={(e) => setOpening(e.target.value)} />
               </div>
               <div className="field">
@@ -324,14 +324,14 @@ function ArmPanel({
                 <input inputMode="decimal" placeholder="e.g. 1.1M" value={ceiling} onChange={(e) => setCeiling(e.target.value)} />
               </div>
               <div className="field wide">
-                <label>His clauses, as worded</label>
+                <label>Their clauses, as worded</label>
                 <input placeholder="e.g. 180K after 20 league appearances" value={clauses} onChange={(e) => setClauses(e.target.value)} />
               </div>
             </div>
           )}
           <div className="small muted" style={{ marginTop: 8 }}>
             {arm === "dof"
-              ? "The bid you sent on his advice (Use Hudson's Suggestion). Filled from the paste, or type it:"
+              ? "The bid you sent on your DOF's advice (the Use … Suggestion button). Filled from the paste, or type it:"
               : "The bid you sent. Prefilled from the frozen offer, change it only if FM made you."}
           </div>
           {bidFields(bid, setBid)}
@@ -424,7 +424,7 @@ function ArmOutcome({ result, cur }: { result: ArmResult; cur: string }) {
     <div className="arm-outcome small">
       {a.opening ? (
         <div className="muted">
-          He said open at {money(a.opening, cur)}
+          DOF said open at {money(a.opening, cur)}
           {a.ceiling ? `, don't go above ${money(a.ceiling, cur)}` : ""}
           {a.clauses ? ` · ${a.clauses}` : ""}
         </div>
@@ -555,7 +555,7 @@ export function Summary({ blocks, cur }: { blocks: SummaryBlock[]; cur: string }
           {s.dofOpening.n > 0 && (
             <div className="small muted" style={{ marginTop: 4 }}>
               DOF&apos;s opening figure sat above the model&apos;s max {s.dofOpening.aboveMax}×, inside its bands {s.dofOpening.inBand}×, below its opening{" "}
-              {s.dofOpening.belowOpening}×{s.ceilingVsMax !== null ? ` · his ceiling was ${Math.round(s.ceilingVsMax * 100)}% of the model's walk-away (median)` : ""}.
+              {s.dofOpening.belowOpening}×{s.ceilingVsMax !== null ? ` · the DOF's ceiling was ${Math.round(s.ceilingVsMax * 100)}% of the model's walk-away (median)` : ""}.
             </div>
           )}
           <div className="small muted" style={{ marginTop: 4 }}>
