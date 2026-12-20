@@ -10,3 +10,4 @@ tsconfig.tsbuildinfo
 
 # Video project files (not part of the app)
 video/
+data/app-prefs.json
