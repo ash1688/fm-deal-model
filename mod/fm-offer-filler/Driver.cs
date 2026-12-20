@@ -164,34 +164,40 @@ public class Driver : MonoBehaviour
     {
         try
         {
-            // Make Offer is an SIButton with FM's flex-grow-class, so it stretches across the row. Grow the
-            // same way, so the two share the row and are the same size.
+            // FM stacks Make Offer, Suggest Terms... in a column, each a full-width row. Be one more full-width
+            // row above Make Offer, with a clear gap below it. No flex-grow: in a column that adds height.
             holder.style.flexDirection = new StyleEnum<FlexDirection>(FlexDirection.Column);
             holder.style.alignItems = new StyleEnum<Align>(Align.Stretch);
-            holder.style.flexGrow = new StyleFloat(1f);
-            holder.style.flexShrink = new StyleFloat(1f);
-            holder.style.flexBasis = new StyleLength(0f);
-            holder.style.marginRight = new StyleLength(40f);
-            holder.style.marginLeft = new StyleLength(8f);
+            holder.style.alignSelf = new StyleEnum<Align>(Align.Stretch);
+            holder.style.width = new StyleLength(new Length(100f, LengthUnit.Percent));
+            holder.style.flexGrow = new StyleFloat(0f);
+            holder.style.flexShrink = new StyleFloat(0f);
+            holder.style.marginLeft = new StyleLength(0f);
+            holder.style.marginRight = new StyleLength(0f);
+            holder.style.marginBottom = new StyleLength(16f);
 
-            // Purple, so it never reads as FM's own Make Offer.
-            button.style.backgroundColor = new StyleColor(new Color(0.42f, 0.2f, 0.68f));
+            // Purple, but a deeper shade than FM's Make Offer and with a light outline, so it never reads as it.
+            button.style.backgroundColor = new StyleColor(new Color(0.30f, 0.12f, 0.48f));
             button.style.color = new StyleColor(Color.white);
-            var edge = new StyleColor(new Color(0.25f, 0.1f, 0.42f));
-            button.style.borderTopWidth = new StyleFloat(1f);
-            button.style.borderBottomWidth = new StyleFloat(1f);
-            button.style.borderLeftWidth = new StyleFloat(1f);
-            button.style.borderRightWidth = new StyleFloat(1f);
+            var edge = new StyleColor(new Color(0.78f, 0.62f, 1f));
+            button.style.borderTopWidth = new StyleFloat(2f);
+            button.style.borderBottomWidth = new StyleFloat(2f);
+            button.style.borderLeftWidth = new StyleFloat(2f);
+            button.style.borderRightWidth = new StyleFloat(2f);
             button.style.borderTopColor = edge;
             button.style.borderBottomColor = edge;
             button.style.borderLeftColor = edge;
             button.style.borderRightColor = edge;
             button.style.marginTop = new StyleLength(0f);
             button.style.marginBottom = new StyleLength(0f);
-            button.style.unityTextAlign = new StyleEnum<TextAnchor>(TextAnchor.MiddleCenter);
+            button.style.marginLeft = new StyleLength(0f);
+            button.style.marginRight = new StyleLength(0f);
+            button.style.alignSelf = new StyleEnum<Align>(Align.Stretch);
+            button.style.unityTextAlign = new StyleEnum<TextAnchor>(TextAnchor.MiddleLeft);
             SizeLikeMakeOffer();
 
             message.style.marginTop = new StyleLength(4f);
+            message.style.paddingLeft = new StyleLength(4f);
             message.style.fontSize = new StyleLength(12f);
             message.style.color = new StyleColor(new Color(1f, 0.85f, 0.4f));
             message.style.whiteSpace = new StyleEnum<WhiteSpace>(WhiteSpace.Normal);
@@ -220,6 +226,11 @@ public class Driver : MonoBehaviour
             if (!float.IsNaN(r.paddingBottom)) pb = r.paddingBottom;
             if (!float.IsNaN(r.borderTopLeftRadius)) radius = r.borderTopLeftRadius;
         }
+        if (makeOfferLabel != null && box != null)
+        {
+            var off = makeOfferLabel.worldBound.x - box.worldBound.x;
+            if (off > 2f && off < 200f && !float.IsNaN(off)) pl = off;
+        }
         if (makeOfferLabel != null)
         {
             var lr = makeOfferLabel.resolvedStyle;
@@ -238,7 +249,6 @@ public class Driver : MonoBehaviour
         button.style.borderBottomRightRadius = new StyleLength(radius);
         button.style.fontSize = new StyleLength(font);
         button.style.unityFontStyleAndWeight = new StyleEnum<FontStyle>(weight);
-        button.style.flexGrow = new StyleFloat(1f);
         if (loggedSize && !loggedApplied && button.layout.height > 4f)
         {
             loggedApplied = true;
