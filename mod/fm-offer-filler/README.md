@@ -85,10 +85,10 @@ needs testing; record what works here.
 | Step | Status |
 |---|---|
 | Panel found + tree logged | works |
-| Button inserted, clicks, removed when panel closes | works, but v1 sat inside Make Offer (clicks submitted the offer); moved outside, retest pending |
+| Button inserted, clicks, removed when panel closes | **works**: full-width purple row above Make Offer, outside its clickable widget, 16px gap |
 | Clipboard read + JSON checks | works in game (bad JSON and wrong player refused) |
 | Fee fill | **works** (2026-12-20, throwaway save): £60K → £120K. Values are `SI.Core.DynamicNumber:SignedWhole`, saved in `fmdealmodel.offerfiller.types.txt`. Typing a fee only fires event 73 (validate), so learning needs the dropdown or +/- |
 | Existing-clause guard | **works** (refuses with "Remove existing clauses first") |
 | Clause add / primary / threshold / amount | **works** (2026-12-20, Nildén Opening bid: In12 2 × £45K, 50 games £84K, 10 caps £45.5K, sell-on 15%). FM's footer total is the sum rounded to FM's money steps (£339.5K shows as £350K) |
 | Sell-on lock (event 121, value 2) | **works**: 2 = locked, 0 = unlocked (bare DynamicNumber, learned from one padlock click) |
-| Per League Appearance | code 1718643779. FM's own calls captured and match the plugin (126 `{ptvl=40 qvJ6=40 games}`, then a CCsv write of the per-game fee). Full fill with a per-app bid still untested |
+| Per League Appearance | **works** (code 1718643779: games via 126, per-game fee in the money box) |
