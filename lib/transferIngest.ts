@@ -49,6 +49,8 @@ export interface BidOption {
   outcome: BidOutcome;
   test: boolean;
   hasCounter: boolean;
+  /** The club's counter stored on this bid, if any. */
+  counter: { upfront: number; instalments: number; addons: number; sellOnPct: number } | null;
 }
 
 export interface TransferDraft {
@@ -116,6 +118,7 @@ export function bidOptions(playerId: number): BidOption[] {
     outcome: b.outcome,
     test: !!b.test,
     hasCounter: !!b.counter_detail || b.counter_amount !== null,
+    counter: storedCounter(b),
   }));
 }
 

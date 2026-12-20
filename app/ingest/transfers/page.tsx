@@ -15,6 +15,8 @@ import { BID_OUTCOMES, BidOutcome, OUTCOME_LABELS } from "@/lib/types";
 
 type Status = "queued" | "reading" | "draft" | "saving" | "confirmed" | "discarded" | "error";
 type Kind = "bid" | "counter";
+/** What you did with their counter, as on the bid log's counter panel. */
+type Reply = "pending" | "accepted" | "recountered";
 
 interface Row {
   id: number;
@@ -30,6 +32,10 @@ interface Row {
   bidId: number | null;
   outcome: BidOutcome;
   test: boolean;
+  /** Counter drafts: what you did next. */
+  reply: Reply;
+  /** Bid drafts: this bid is your reply to their counter. */
+  isReply: boolean;
   upfront: string;
   instalments: string;
   months: string;
@@ -50,6 +56,35 @@ const m = (n: number) => (n ? money(n) : "");
 /** The bid a counter most likely answers: the newest one without a counter yet, else the newest. */
 function defaultBid(bids: BidOption[]): number | null {
   return (bids.find((b) => !b.hasCounter) ?? bids[0])?.id ?? null;
+}
+
+/** A bid draft is most likely your reply to a counter when the newest bid already has one. */
+function looksLikeReply(bids: BidOption[]): boolean {
+  return !!bids[0]?.hasCounter;
+}
+
+type Terms = { upfront: number; instalments: number; addons: number; sellOnPct: number };
+const near = (a: number, b: number) => Math.abs((a || 0) - (b || 0)) <= Math.max(1, 0.005 * Math.max(a || 0, b || 0));
+/** Same figures, within FM's rounding. */
+function sameOffer(a: Terms, b: Terms): boolean {
+  return near(a.upfront, b.upfront) && near(a.instalments, b.instalments) && near(a.addons, b.addons) && near(a.sellOnPct, b.sellOnPct);
+}
+
+const total = (t: Terms) => (t.upfront || 0) + (t.instalments || 0) + (t.addons || 0);
+
+/**
+ * What confirming this counter does to the bid it answers, when that bid already has one:
+ * the same counter or a higher one is ignored; a lower one replaces it. Compared on total cost.
+ */
+type Effect = "add" | "same" | "higher" | "lower";
+function counterEffect(row: Row): { effect: Effect; bidId: number | null; old: number } {
+  const bid = row.bids.find((b) => b.id === row.bidId);
+  if (!bid?.counter) return { effect: "add", bidId: bid?.id ?? null, old: 0 };
+  const n = (s: string) => parseMoney(s) ?? 0;
+  const t = { upfront: n(row.upfront), instalments: n(row.instalments), addons: n(row.addons), sellOnPct: Number(row.sellOn) || 0 };
+  const old = total(bid.counter);
+  if (sameOffer(t, bid.counter)) return { effect: "same", bidId: bid.id, old };
+  return { effect: total(t) < old ? "lower" : "higher", bidId: bid.id, old };
 }
 
 function bidLabel(b: BidOption): string {
@@ -111,6 +146,7 @@ export default function TransferIngestPage() {
             playerId: d.playerId,
             bids: d.bids,
             bidId: defaultBid(d.bids),
+            isReply: d.kind === "bid" && looksLikeReply(d.bids),
             outcome: d.outcome ?? (d.kind === "counter" ? "countered" : "considering"),
             upfront: m(t.upfront),
             instalments: m(t.instalments),
@@ -150,6 +186,8 @@ export default function TransferIngestPage() {
       bidId: null,
       outcome: "considering",
       test: false,
+      reply: "pending",
+      isReply: false,
       upfront: "",
       instalments: "",
       months: "",
@@ -165,7 +203,7 @@ export default function TransferIngestPage() {
     patch(row.id, { playerId, bids: [], bidId: null });
     if (!playerId) return;
     const bids = await loadBids(playerId);
-    patch(row.id, { bids, bidId: defaultBid(bids), message: "Check the figures, then confirm." });
+    patch(row.id, { bids, bidId: defaultBid(bids), isReply: row.kind === "bid" && looksLikeReply(bids), message: "Check the figures, then confirm." });
   }
 
   async function confirm(row: Row) {
@@ -191,10 +229,10 @@ export default function TransferIngestPage() {
           body: JSON.stringify({
             playerId: row.playerId,
             player: pd.data,
-            tier: "custom",
+            tier: row.isReply ? "counter" : "custom",
             outcome: row.outcome,
             custom: { upfront: terms.upfront, instalments: terms.instalments, addons: terms.addons, sellOnPct: terms.sellOnPct },
-            notes: "From screenshot (Transfer ingester)",
+            notes: row.isReply ? "Reply to their counter – from screenshot (Transfer ingester)" : "From screenshot (Transfer ingester)",
             test: row.test,
           }),
         });
@@ -203,14 +241,32 @@ export default function TransferIngestPage() {
         patch(row.id, { status: "confirmed", message: `Logged as bid #${d.id}.` });
       } else {
         if (!row.bidId) throw new Error("A counter needs the bid it answers – log the bid first.");
+        // That bid already has a counter: keep the same or a higher one as it is; a lower one replaces it.
+        const fx = counterEffect(row);
+        if (fx.effect === "same" || fx.effect === "higher") {
+          patch(row.id, {
+            status: "discarded",
+            message:
+              fx.effect === "same"
+                ? `That counter is already on bid #${row.bidId} – nothing changed.`
+                : `Bid #${row.bidId} already has a lower counter (${money(fx.old)}) – kept it, nothing changed.`,
+          });
+          return;
+        }
         const r = await fetch(`/api/bids/${row.bidId}/counter`, {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ counter: terms, save: true }),
+          body: JSON.stringify({ counter: terms, save: true, accepted: row.reply === "accepted" }),
         });
         const d = await r.json();
         if (!r.ok) throw new Error(d.error);
-        patch(row.id, { status: "confirmed", message: `Counter saved on bid #${row.bidId}.` });
+        const next =
+          row.reply === "accepted"
+            ? " Marked as accepted by you."
+            : row.reply === "recountered"
+              ? " Now add your reply's screenshot as a My bid draft (Reply to their counter ticked)."
+              : "";
+        patch(row.id, { status: "confirmed", message: `Counter saved on bid #${row.bidId}.${next}` });
       }
       // Other drafts for this player (a counter after this bid) need the fresh bid list.
       const bids = await loadBids(row.playerId);
@@ -259,7 +315,7 @@ export default function TransferIngestPage() {
           For when the bid logger mod isn&apos;t installed. Drop in screenshots of FM&apos;s offer screen – your bids and the clubs&apos;
           counters. Each is read into a draft and matched to a player you&apos;ve already saved (add new players with the{" "}
           <Link href="/ingest/players">Player ingester</Link> first). Nothing goes into the <Link href="/bids">bid log</Link> until you
-          confirm it.
+          confirm it. Your own bids only – never the DOF&apos;s (Use DOF&apos;s Bid).
         </p>
         <div className="row">
           <label className="btn primary">
@@ -340,8 +396,12 @@ export default function TransferIngestPage() {
                           <label className="small">
                             <input type="checkbox" checked={row.test} onChange={(e) => patch(row.id, { test: e.target.checked })} /> DOF test bid
                           </label>
+                          <label className="small" title="Logs this bid as your reply to the club's counter, like Log reply on the bid log.">
+                            <input type="checkbox" checked={row.isReply} onChange={(e) => patch(row.id, { isReply: e.target.checked })} /> Reply to their counter
+                          </label>
                         </>
                       ) : (
+                        <>
                         <label className="small">
                           Answers bid{" "}
                           <select value={row.bidId ?? ""} onChange={(e) => patch(row.id, { bidId: e.target.value ? Number(e.target.value) : null })}>
@@ -353,6 +413,24 @@ export default function TransferIngestPage() {
                             ))}
                           </select>
                         </label>
+                        {(() => {
+                          const fx = counterEffect(row);
+                          if (fx.effect === "same") return <span className="status small">Already on bid #{fx.bidId} – Confirm changes nothing.</span>;
+                          if (fx.effect === "higher")
+                            return <span className="status small">Bid #{fx.bidId} has a lower counter ({money(fx.old)}) – Confirm keeps it and changes nothing.</span>;
+                          if (fx.effect === "lower")
+                            return <span className="status err small">Lower than bid #{fx.bidId}&apos;s counter ({money(fx.old)}) – Confirm replaces it.</span>;
+                          return null;
+                        })()}
+                        <label className="small">
+                          You{" "}
+                          <select value={row.reply} onChange={(e) => patch(row.id, { reply: e.target.value as Reply })}>
+                            <option value="pending">haven&apos;t answered yet</option>
+                            <option value="accepted">accepted their counter</option>
+                            <option value="recountered">countered back</option>
+                          </select>
+                        </label>
+                        </>
                       )}
                     </div>
                     <div className="row" style={{ marginTop: 8 }}>
