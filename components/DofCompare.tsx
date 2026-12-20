@@ -127,7 +127,7 @@ function AllResult({ set }: { set: CompareSet }) {
               <th>Player</th>
               <th className="num">DOF paid</th>
               <th className="num">Model paid</th>
-              <th className="num">Model saving</th>
+              <th className="num">Model vs DOF</th>
               <th>Verdict</th>
             </tr>
           </thead>
@@ -138,7 +138,11 @@ function AllResult({ set }: { set: CompareSet }) {
                 <td className="num">{r.dof.cost ? money(r.dof.cost.guaranteed, cur) : r.dof.done ? "No deal" : "–"}</td>
                 <td className="num">{r.model.cost ? money(r.model.cost.guaranteed, cur) : r.model.done ? "No deal" : "–"}</td>
                 <td className={`num ${r.diff ? (r.diff.guaranteed < 0 ? "good" : r.diff.guaranteed > 0 ? "bad" : "") : ""}`}>
-                  {r.diff ? `${money(-r.diff.guaranteed, cur)}${r.savingPct !== null ? ` (${Math.round(r.savingPct * 100)}%)` : ""}` : "–"}
+                  {r.diff
+                    ? r.diff.guaranteed === 0
+                      ? "Same"
+                      : `${money(Math.abs(r.diff.guaranteed), cur)}${r.savingPct !== null ? ` (${Math.round(Math.abs(r.savingPct) * 100)}%)` : ""} ${r.diff.guaranteed < 0 ? "cheaper" : "dearer"}`
+                    : "–"}
                 </td>
                 <td className={`small ${r.tone}`}>{r.line}</td>
               </tr>
@@ -146,7 +150,7 @@ function AllResult({ set }: { set: CompareSet }) {
           </tbody>
         </table>
         <div className="small muted" style={{ marginTop: 8 }}>
-          Guaranteed cash = up front + instalments on the package the deal closed on. A negative saving means the model paid more.
+          Guaranteed cash = up front + instalments on the package the deal closed on. Green = the model paid less than the DOF, red = the model paid more.
         </div>
       </div>
     </>

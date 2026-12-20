@@ -453,13 +453,16 @@ export function Summary({ blocks, cur }: { blocks: SummaryBlock[]; cur: string }
   if (!s.pairs) return null;
   const pct = (n: number, d: number) => (d ? `${Math.round((n / d) * 100)}%` : "–");
 
+  // Each figure says which way it went: green = the model paid less than the DOF, red = more.
+  const vsWord = (amount: number, text: string) => (amount < 0 ? `${text} cheaper` : amount > 0 ? `${text} dearer` : "Same");
+  const vsTone = (amount: number) => (amount < 0 ? "good" : amount > 0 ? "bad" : "");
   const savingRow = (label: string, sv: { n: number; median: number; total: number; pct: number | null }) => (
     <tr key={label}>
       <td>{label}</td>
       <td className="num">{sv.n}</td>
-      <td className={`num ${sv.median < 0 ? "good" : sv.median > 0 ? "bad" : ""}`}>{sv.n ? money(-sv.median, cur) : "–"}</td>
-      <td className={`num ${sv.total < 0 ? "good" : sv.total > 0 ? "bad" : ""}`}>{sv.n ? money(-sv.total, cur) : "–"}</td>
-      <td className="num">{sv.pct !== null && sv.n ? `${Math.round(-sv.pct * 100)}%` : "–"}</td>
+      <td className={`num ${vsTone(sv.median)}`}>{sv.n ? vsWord(sv.median, money(Math.abs(sv.median), cur)) : "–"}</td>
+      <td className={`num ${vsTone(sv.total)}`}>{sv.n ? vsWord(sv.total, money(Math.abs(sv.total), cur)) : "–"}</td>
+      <td className={`num ${sv.pct !== null ? vsTone(sv.pct) : ""}`}>{sv.pct !== null && sv.n ? vsWord(sv.pct, `${Math.round(Math.abs(sv.pct) * 100)}%`) : "–"}</td>
     </tr>
   );
 
@@ -532,11 +535,11 @@ export function Summary({ blocks, cur }: { blocks: SummaryBlock[]; cur: string }
           <table>
             <thead>
               <tr>
-                <th>Model saving, players both closed</th>
+                <th>Model vs DOF, players both closed</th>
                 <th className="num">Pairs</th>
                 <th className="num">Median</th>
                 <th className="num">Total</th>
-                <th className="num">vs DOF</th>
+                <th className="num">Overall</th>
               </tr>
             </thead>
             <tbody>
@@ -556,7 +559,7 @@ export function Summary({ blocks, cur }: { blocks: SummaryBlock[]; cur: string }
             </div>
           )}
           <div className="small muted" style={{ marginTop: 4 }}>
-            Negative savings are shown as a cost. Guaranteed cash is the fair comparison; perceived uses the model&apos;s own add-on and instalment credits.
+            Green = the model paid less than the DOF, red = the model paid more. Guaranteed cash (up front + instalments) is the fair comparison. Headline adds every add-on at face value; perceived counts add-ons the way the model credits them.
           </div>
         </div>
       </div>
