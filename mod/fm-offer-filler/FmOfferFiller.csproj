@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    FM27 offer filler (prototype): a BepInEx 6 IL2CPP plugin that adds a "Use tool's bid" button to the
+    transfer offer screen. It reads a Deal Maker bid (JSON) from the clipboard and fills the offer.
+    Separate from fm-event-logger so the logger stays stable. Off by default: see README.md.
+    Build: dotnet build -c Release   (needs BepInEx 6 installed and the game launched once,
+    so BepInEx/interop exists). Override the game path with -p:FmDir="...".
+  -->
+  <PropertyGroup>
+    <TargetFramework>net6.0</TargetFramework>
+    <AssemblyName>FmOfferFiller</AssemblyName>
+    <RootNamespace>FmOfferFiller</RootNamespace>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <CheckEolTargetFramework>false</CheckEolTargetFramework>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <FmDir Condition="'$(FmDir)' == ''">C:\Program Files (x86)\Steam\steamapps\common\Football Manager 27</FmDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="$(FmDir)\BepInEx\core\*.dll" Private="false" />
+    <Reference Include="$(FmDir)\BepInEx\interop\*.dll" Private="false" />
+  </ItemGroup>
+</Project>

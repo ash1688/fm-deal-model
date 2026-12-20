@@ -39,7 +39,13 @@ export async function POST(req: Request) {
     const got = await attrs;
     let ca;
     try {
-      ca = "error" in got ? got : addReadSample(got.read);
+      // Offer screens and plain overviews have no attribute grid: an all-blank read is no CA sample.
+      ca =
+        "error" in got
+          ? got
+          : Object.values(got.read.attrs).some((v) => v !== null)
+            ? addReadSample(got.read)
+            : { error: "No attributes on this screenshot – add the attributes screen for a CA estimate." };
     } catch (e) {
       ca = { error: e instanceof Error ? e.message : String(e) };
     }
