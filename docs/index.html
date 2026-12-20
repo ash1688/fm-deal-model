@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FM Deal Maker – transfer valuation and bid building for Football Manager</title>
+<meta name="description" content="FM Deal Maker is a free, open-source app that runs on your own PC. It reads Football Manager screenshots, values players and builds opening, target and walk-away bids from fee, instalments, add-ons and sell-on.">
+<meta name="theme-color" content="#0b1120">
+<style>
+  :root {
+    --bg: #0b1120;
+    --bg-2: #111a2e;
+    --panel: #151f36;
+    --panel-2: #1b2742;
+    --line: #26344f;
+    --text: #e6eaf2;
+    --muted: #a3adc2;
+    --accent: #7c3aed;
+    --accent-2: #a78bfa;
+    --green: #34d399;
+    --radius: 12px;
+    --max: 1100px;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: var(--accent-2); }
+  a:hover { color: #c4b5fd; }
+  a:focus-visible, .btn:focus-visible { outline: 3px solid var(--accent-2); outline-offset: 3px; }
+  code, pre { font-family: ui-monospace, "Cascadia Code", Consolas, "SF Mono", Menlo, monospace; }
+  code { background: var(--panel-2); padding: .1em .4em; border-radius: 6px; font-size: .92em; }
+  .wrap { width: 100%; max-width: var(--max); margin: 0 auto; padding: 0 20px; }
+  .skip { position: absolute; left: -9999px; }
+  .skip:focus { left: 12px; top: 12px; background: var(--accent); color: #fff; padding: 8px 12px; border-radius: 8px; z-index: 10; }
+
+  /* Header */
+  .site-head { border-bottom: 1px solid var(--line); background: rgba(11,17,32,.92); position: sticky; top: 0; z-index: 5; backdrop-filter: blur(6px); }
+  .site-head .wrap { display: flex; align-items: center; gap: 16px; min-height: 60px; flex-wrap: wrap; }
+  .brand { font-weight: 800; letter-spacing: .2px; color: var(--text); text-decoration: none; font-size: 1.1rem; }
+  .brand span { color: var(--accent-2); }
+  .site-head nav { margin-left: auto; display: flex; gap: 18px; flex-wrap: wrap; }
+  .site-head nav a { color: var(--muted); text-decoration: none; font-size: .95rem; }
+  .site-head nav a:hover { color: var(--text); }
+
+  /* Hero */
+  .hero {
+    padding: 88px 0 72px;
+    background:
+      radial-gradient(900px 400px at 85% -10%, rgba(124,58,237,.28), transparent 60%),
+      linear-gradient(180deg, var(--bg-2), var(--bg));
+    border-bottom: 1px solid var(--line);
+  }
+  .eyebrow { display: inline-block; font-size: .8rem; letter-spacing: .12em; text-transform: uppercase; color: var(--accent-2); font-weight: 700; margin-bottom: 14px; }
+  .hero h1 { font-size: clamp(2.1rem, 5vw, 3.4rem); line-height: 1.1; margin: 0 0 18px; max-width: 16ch; }
+  .hero p.lead { font-size: 1.15rem; color: var(--muted); max-width: 60ch; margin: 0 0 30px; }
+  .actions { display: flex; gap: 12px; flex-wrap: wrap; }
+  .btn { display: inline-flex; align-items: center; gap: 8px; padding: 12px 20px; border-radius: 10px; font-weight: 650; text-decoration: none; border: 1px solid transparent; }
+  .btn.primary { background: var(--accent); color: #fff; }
+  .btn.primary:hover { background: #6d28d9; color: #fff; }
+  .btn.ghost { border-color: var(--line); color: var(--text); background: var(--panel); }
+  .btn.ghost:hover { border-color: var(--accent-2); color: var(--text); }
+  .tags { list-style: none; padding: 0; margin: 28px 0 0; display: flex; flex-wrap: wrap; gap: 8px; }
+  .tags li { font-size: .85rem; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; background: rgba(21,31,54,.6); }
+
+  /* Offer card mock (plain HTML, no game assets) */
+  .hero-grid { display: grid; grid-template-columns: 1.2fr .8fr; gap: 40px; align-items: center; }
+  .offer { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; box-shadow: 0 20px 50px rgba(0,0,0,.35); }
+  .offer h2 { font-size: .8rem; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); margin: 0 0 12px; }
+  .offer .tiers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
+  .offer .tier { background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 10px; text-align: center; font-size: .85rem; color: var(--muted); }
+  .offer .tier strong { display: block; color: var(--text); font-size: .95rem; }
+  .offer .tier.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+  .offer dl { margin: 0; display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; font-size: .92rem; }
+  .offer dt { color: var(--muted); }
+  .offer dd { margin: 0; text-align: right; }
+  .offer .note { margin: 14px 0 0; font-size: .8rem; color: var(--muted); }
+
+  /* Sections */
+  section { padding: 72px 0; border-bottom: 1px solid var(--line); scroll-margin-top: 60px; }
+  section:nth-of-type(even) { background: var(--bg-2); }
+  section h2 { font-size: clamp(1.6rem, 3vw, 2.1rem); margin: 0 0 10px; line-height: 1.2; }
+  section .intro { color: var(--muted); max-width: 65ch; margin: 0 0 36px; }
+
+  .steps { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; counter-reset: step; }
+  .steps li { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px; counter-increment: step; position: relative; }
+  .steps li::before { content: counter(step); display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--accent); color: #fff; font-weight: 800; margin-bottom: 14px; }
+  .steps h3 { margin: 0 0 6px; font-size: 1.05rem; }
+  .steps p { margin: 0; color: var(--muted); font-size: .95rem; }
+
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px; }
+  .card h3 { margin: 0 0 8px; font-size: 1.05rem; display: flex; align-items: center; gap: 10px; }
+  .card h3::before { content: ""; width: 8px; height: 8px; border-radius: 2px; background: var(--accent-2); flex: none; }
+  .card p { margin: 0; color: var(--muted); font-size: .95rem; }
+
+  .split { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; align-items: start; }
+  .checks { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; }
+  .checks li { padding-left: 30px; position: relative; color: var(--muted); }
+  .checks li strong { color: var(--text); }
+  .checks li::before { content: ""; position: absolute; left: 4px; top: .45em; width: 12px; height: 7px; border-left: 2px solid var(--green); border-bottom: 2px solid var(--green); transform: rotate(-45deg); }
+
+  .code-block { position: relative; margin: 0 0 18px; }
+  pre { background: #070c18; border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; overflow-x: auto; margin: 0; font-size: .92rem; line-height: 1.55; color: #dbe2f0; }
+  pre .c { color: #7f8aa3; }
+  .copy { position: absolute; top: 8px; right: 8px; background: var(--panel-2); color: var(--muted); border: 1px solid var(--line); border-radius: 6px; font: inherit; font-size: .78rem; padding: 4px 10px; cursor: pointer; }
+  .copy:hover, .copy:focus-visible { color: var(--text); border-color: var(--accent-2); }
+  h3.sub { font-size: 1.05rem; margin: 26px 0 10px; }
+  .muted { color: var(--muted); }
+  .callout { border: 1px solid var(--line); border-left: 4px solid var(--accent); background: var(--panel); border-radius: 10px; padding: 16px 18px; color: var(--muted); }
+  .callout strong { color: var(--text); }
+
+  .grid.two { grid-template-columns: repeat(2, 1fr); }
+  .log { list-style: none; padding: 0; margin: 0; display: grid; gap: 14px; }
+  .log > li { display: grid; grid-template-columns: 130px 1fr; gap: 16px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 22px; }
+  .log time { color: var(--accent-2); font-weight: 700; }
+  .log h3 { margin: 0 0 4px; font-size: 1.05rem; }
+  .log p { margin: 0; color: var(--muted); }
+
+  footer { padding: 40px 0 56px; color: var(--muted); font-size: .9rem; }
+  footer .wrap { display: grid; gap: 10px; }
+  footer p { margin: 0; }
+
+  @media (max-width: 960px) {
+    .steps { grid-template-columns: repeat(2, 1fr); }
+    .grid { grid-template-columns: repeat(2, 1fr); }
+    .hero-grid, .split { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 600px) {
+    .hero { padding: 56px 0 48px; }
+    section { padding: 52px 0; }
+    .steps, .grid, .grid.two { grid-template-columns: 1fr; }
+    .log > li { grid-template-columns: 1fr; gap: 6px; }
+    .site-head nav { display: none; }
+    .btn { flex: 1 1 auto; justify-content: center; }
+  }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="site-head">
+  <div class="wrap">
+    <a class="brand" href="#top">FM <span>Deal</span> Maker</a>
+    <nav aria-label="Page sections">
+      <a href="#how">How it works</a>
+      <a href="#features">Features</a>
+      <a href="#start">Get started</a>
+      <a href="#local">Privacy</a>
+      <a href="#mods">Optional mods</a>
+      <a href="#updates">Updates</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+  <div class="hero" id="top">
+    <div class="wrap hero-grid">
+      <div>
+        <span class="eyebrow">Free and open source</span>
+        <h1>Stop guessing what to bid in Football Manager.</h1>
+        <p class="lead">FM Deal Maker reads your FM screenshots, values the player and builds an opening, target and walk-away bid out of fee, instalments, add-ons and sell-on, rounded to the same money steps the offer screen uses.</p>
+        <div class="actions">
+          <a class="btn primary" href="https://github.com/ash1688/fm-deal-model">View on GitHub</a>
+          <a class="btn ghost" href="#start">Get started</a>
+        </div>
+        <ul class="tags" aria-label="At a glance">
+          <li>Runs on your PC</li>
+          <li>Women's and men's saves</li>
+          <li>Works with or without AI</li>
+          <li>MIT licence</li>
+        </ul>
+      </div>
+
+      <aside class="offer" aria-label="Example of the kind of offer the app builds (illustrative layout only)">
+        <h2>Suggested offer</h2>
+        <div class="tiers">
+          <div class="tier on"><strong>Opening</strong>start low</div>
+          <div class="tier"><strong>Target</strong>where it should land</div>
+          <div class="tier"><strong>Max</strong>walk away above</div>
+        </div>
+        <dl>
+          <dt>Up-front fee</dt><dd>guaranteed share</dd>
+          <dt>Instalments</dt><dd>spread over 12-month steps</dd>
+          <dt>Appearance / caps / goals</dt><dd>add-on clauses</dd>
+          <dt>Sell-on</dt><dd>for squad players</dd>
+        </dl>
+        <p class="note">Layout sketch only. Real figures come from your own save.</p>
+      </aside>
+    </div>
+  </div>
+
+  <section id="how" aria-labelledby="how-h">
+    <div class="wrap">
+      <h2 id="how-h">How it works</h2>
+      <p class="intro">From a scouting screen to a filled-in offer in four steps.</p>
+      <ol class="steps">
+        <li>
+          <h3>Screenshot</h3>
+          <p>Take FM screenshots of the player's profile, career, eligibility and agent screens. The Recent button finds your newest Steam and Snipping Tool shots for you.</p>
+        </li>
+        <li>
+          <h3>Evaluate</h3>
+          <p>Each screenshot is read into the form (or you type the details in). The app prices the player and builds opening, target and walk-away offers that update as you edit.</p>
+        </li>
+        <li>
+          <h3>Copy bid</h3>
+          <p>Press Copy bid on the offer card you want. Log it to the bid log too, so the model learns from how the club answers.</p>
+        </li>
+        <li>
+          <h3>Fill in FM</h3>
+          <p>Enter the bid on FM's offer screen yourself, or let the optional offer filler mod fill it in. You always press Make Offer.</p>
+        </li>
+      </ol>
+    </div>
+  </section>
+
+  <section id="features" aria-labelledby="features-h">
+    <div class="wrap">
+      <h2 id="features-h">Features</h2>
+      <p class="intro">A transfer desk for your save, built around structured deals rather than one big number.</p>
+      <div class="grid">
+        <article class="card">
+          <h3>Evaluate</h3>
+          <p>Four screenshot slots, each read with its own prompt and merged into one form. Edit anything and the price and deal update as you type.</p>
+        </article>
+        <article class="card">
+          <h3>Structured bids</h3>
+          <p>Fee, instalments, appearance, caps and goals clauses and sell-on, with thresholds snapped to the options FM's offer screen actually offers.</p>
+        </article>
+        <article class="card">
+          <h3>Deterministic pricing</h3>
+          <p>Starts from FM's value range, then applies squad status, contract, club finances, age, potential, form and more. No AI involved in the maths.</p>
+        </article>
+        <article class="card">
+          <h3>Counter-offers</h3>
+          <p>Paste the club's counter on a saved player and get told whether to take it, meet halfway or walk away.</p>
+        </article>
+        <article class="card">
+          <h3>Bid log and Insights</h3>
+          <p>Every bid is stored with a full snapshot. Accepted, rejected and countered bids calibrate prices per league, and Insights suggests multiplier changes you can apply in one click.</p>
+        </article>
+        <article class="card">
+          <h3>CA estimate model</h3>
+          <p>Estimates a player's current ability from their attributes, shows how accurate it is for each position, and learns FM's own weights from every real CA you give it.</p>
+        </article>
+        <article class="card">
+          <h3>Player ingester</h3>
+          <p>Drop in any number of screenshots for any players, in any order. Each is matched by name and only new details are added. Nothing stored is overwritten.</p>
+        </article>
+        <article class="card">
+          <h3>Transfer ingester</h3>
+          <p>Reads screenshots of your bids and the club's counters into drafts. Nothing reaches the bid log until you confirm it.</p>
+        </article>
+        <article class="card">
+          <h3>Copy bid</h3>
+          <p>Copy any offer card as a ready-made bid with one click. It works on its own, no mods needed, and the optional offer filler can use it to fill FM's offer screen.</p>
+        </article>
+        <article class="card">
+          <h3>Claude via MCP</h3>
+          <p>Connect the app to Claude Desktop, Claude Code or another local MCP client, and let it read screenshots, save players, evaluate and log bids using your subscription.</p>
+        </article>
+        <article class="card">
+          <h3>AI optional</h3>
+          <p>Use Claude with an API key, a local vision model through Ollama or LM Studio, or no AI at all. Pricing works the same either way.</p>
+        </article>
+        <article class="card">
+          <h3>Separate saves</h3>
+          <p>Each save gets its own database, switched from the nav. Built for a women's save first and works the same for a men's save.</p>
+        </article>
+      </div>
+      <p class="muted" style="margin:28px 0 0">The app also has optional test pages for running your own experiments, such as comparing your Director of Football's bids with the model's. They're hidden by default and switched on in Settings.</p>
+    </div>
+  </section>
+
+
+  <section id="start" aria-labelledby="start-h">
+    <div class="wrap">
+      <h2 id="start-h">Get started</h2>
+      <p class="intro">You need <a href="https://nodejs.org">Node.js</a> 20 or newer (the LTS version is fine). Then clone or download the repository.</p>
+
+      <div class="code-block">
+        <pre><code>git clone https://github.com/ash1688/fm-deal-model.git
+cd fm-deal-model</code></pre>
+      </div>
+
+      <h3 class="sub">Windows</h3>
+      <p class="muted">Double-click <code>run.cmd</code>. The first run installs and builds, which takes a minute or two. After that it starts in a few seconds and opens <code>http://localhost:3000</code>. Keep the window open while you use the app.</p>
+
+      <h3 class="sub">macOS / Linux</h3>
+      <div class="code-block">
+        <pre><code>./run.sh</code></pre>
+      </div>
+
+      <h3 class="sub">By hand</h3>
+      <div class="code-block">
+        <pre><code>npm install
+npm run build
+npm start          <span class="c"># http://localhost:3000</span></code></pre>
+      </div>
+
+      <h3 class="sub">Developing</h3>
+      <div class="code-block">
+        <pre><code>npm run dev        <span class="c"># hot reload on http://localhost:3000</span>
+npm run typecheck</code></pre>
+      </div>
+
+      <p class="muted">To use a different port, set <code>PORT</code> first: <code>set PORT=3100</code> on Windows, or <code>PORT=3100 ./run.sh</code> elsewhere. To update, pull or download the new version over the top and run it again; the run scripts rebuild when the source has changed.</p>
+
+      <h3 class="sub">Optional: connect Claude (MCP)</h3>
+      <p class="muted">With the app running, this adds FM Deal Maker to Claude Desktop's config and prints the command for Claude Code. Restart Claude Desktop afterwards.</p>
+      <div class="code-block">
+        <pre><code>npm run mcp:install</code></pre>
+      </div>
+    </div>
+  </section>
+
+  <section id="local" aria-labelledby="local-h">
+    <div class="wrap split">
+      <div>
+        <h2 id="local-h">Runs locally. Your data stays on your PC.</h2>
+        <p class="intro" style="margin-bottom:0">FM Deal Maker is a web app you run on your own machine and open in your browser. There's no account, no hosted server and nothing to sign up for.</p>
+      </div>
+      <ul class="checks">
+        <li><strong>One file per save.</strong> Players, settings, the bid log and calibration live in a local SQLite database. Back it up by copying the file.</li>
+        <li><strong>Nothing leaves unless you choose.</strong> Only if you turn on AI screenshot reading do the screenshots you paste go to the provider you picked.</li>
+        <li><strong>Fully offline option.</strong> Point it at a local vision model and nothing leaves your PC at all.</li>
+        <li><strong>Keys stay out of the database.</strong> API keys live in <code>.env.local</code>, which git ignores.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="mods" aria-labelledby="mods-h">
+    <div class="wrap">
+      <h2 id="mods-h">Optional mods for FM27</h2>
+      <p class="intro">The <code>main</code> branch is the stable app with no mods, so nobody has to mod Football Manager to use it. If you want more, two BepInEx plugins for FM27 live on their own branch, <a href="https://github.com/ash1688/fm-deal-model/tree/fm27-optional-mods"><code>fm27-optional-mods</code></a>, which is <code>main</code> plus the two mods.</p>
+      <div class="grid two">
+        <article class="card">
+          <h3>FM event logger</h3>
+          <p>Records the offers you make in FM, and the counters clubs come back with, to a CSV file in <code>BepInEx/fm-event-log</code>. The app's <strong>Logger import</strong> page (on the mods branch) reads those files into your bid log, so you don't need screenshots. Counters are filled in for you. Rejections arrive in your inbox, which the logger can't see, so check those before you import. Lives in <code>mod/fm-event-logger</code>.</p>
+        </article>
+        <article class="card">
+          <h3>FM27 offer filler</h3>
+          <p>Adds a <strong>Use tool's bid</strong> button above Make Offer on FM27's transfer offer screen. Press Copy bid on an offer card in Deal Maker, then the button, and it fills the fee, instalments, appearance and caps clauses, the per-league-appearance fee and the sell-on percentage, with sell-on locked as non-negotiable. It refuses a bid for a different player or an offer that already has clauses. Tested in game in both women's and men's saves, and filled bids submit normally. <strong>You still press Make Offer yourself.</strong> Lives in <code>mod/fm-offer-filler</code>.</p>
+        </article>
+      </div>
+      <div class="callout" style="margin:20px 0 24px">
+        <strong>Both are optional.</strong> They need BepInEx 6 installed in your FM27 folder, and each mod's folder has its own build and install notes. The Copy bid button in the app works without any mod: you can always type the bid into FM yourself.
+      </div>
+      <h3 class="sub">Get the mods branch</h3>
+      <div class="code-block">
+        <pre><code>git clone -b fm27-optional-mods https://github.com/ash1688/fm-deal-model.git</code></pre>
+      </div>
+      <p class="muted">Already cloned <code>main</code>? Switch with:</p>
+      <div class="code-block">
+        <pre><code>git fetch origin
+git checkout fm27-optional-mods</code></pre>
+      </div>
+    </div>
+  </section>
+
+  <section id="updates" aria-labelledby="updates-h">
+    <div class="wrap">
+      <h2 id="updates-h">Updates</h2>
+      <p class="intro">The big milestones, newest first. Full history is in the <a href="https://github.com/ash1688/fm-deal-model/commits/main">commit log</a>.</p>
+      <ol class="log">
+        <li>
+          <time datetime="2026-12-20">20 Dec 2026</time>
+          <div><h3>Optional FM27 mods</h3><p>The offer filler joins the event logger on the <code>fm27-optional-mods</code> branch, so <code>main</code> stays mod-free.</p></div>
+        </li>
+        <li>
+          <time datetime="2026-12-20">20 Dec 2026</time>
+          <div><h3>Player and Transfer ingesters, plus Copy bid</h3><p>Bulk-read player and offer screenshots into the app, and copy any offer card as a ready-made bid.</p></div>
+        </li>
+        <li>
+          <time datetime="2026-11-28">28 Nov 2026</time>
+          <div><h3>Claude via MCP</h3><p>Claude Desktop and Claude Code can read screenshots, save players, evaluate and log bids on your subscription.</p></div>
+        </li>
+        <li>
+          <time datetime="2026-11-25">25 Nov 2026</time>
+          <div><h3>In-game event logger and Logger import</h3><p>An FM27 plugin records your offers and the clubs' counters, and the app imports them into the bid log.</p></div>
+        </li>
+        <li>
+          <time datetime="2026-11-23">23 Nov 2026</time>
+          <div><h3>CA estimate model</h3><p>Estimates current ability from attributes and learns FM's own weights from every real CA you give it.</p></div>
+        </li>
+        <li>
+          <time datetime="2026-11-21">21 Nov 2026</time>
+          <div><h3>First public release</h3><p>Evaluate from screenshots, structured bids rounded to FM's money steps, counter-offer pricing, the bid log with calibration, and Insights.</p></div>
+        </li>
+      </ol>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <p><strong>FM Deal Maker</strong> is a free hobby project, open source under the MIT licence. <a href="https://github.com/ash1688/fm-deal-model">Source on GitHub</a>.</p>
+    <p>Not affiliated with, endorsed by or connected to Sports Interactive or SEGA. Football Manager is a trademark of its respective owners.</p>
+  </div>
+</footer>
+
+<script>
+  // Add a Copy button to each code block.
+  document.querySelectorAll('.code-block').forEach(function (block) {
+    var code = block.querySelector('code');
+    if (!code || !navigator.clipboard) return;
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'copy';
+    btn.textContent = 'Copy';
+    btn.setAttribute('aria-label', 'Copy command');
+    btn.addEventListener('click', function () {
+      var text = code.innerText.replace(/\s+#.*$/gm, '');
+      navigator.clipboard.writeText(text).then(function () {
+        btn.textContent = 'Copied';
+        setTimeout(function () { btn.textContent = 'Copy'; }, 1500);
+      });
+    });
+    block.appendChild(btn);
+  });
+</script>
+</body>
+</html>
