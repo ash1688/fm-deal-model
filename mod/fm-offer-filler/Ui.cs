@@ -143,6 +143,19 @@ internal static class Ui
         return best;
     }
 
+    /// The visible box of FM's button: the highest ancestor of the label, up to and including the
+    /// clickable wrapper, with "button" in its classes (FM's DataContainer.speakto-button-...).
+    internal static VisualElement ButtonBox(VisualElement label, VisualElement wrapper)
+    {
+        VisualElement best = null;
+        for (var e = label; e != null; e = e.parent)
+        {
+            if (string.Join(" ", Classes(e)).IndexOf("button", StringComparison.OrdinalIgnoreCase) >= 0) best = e;
+            if (wrapper != null && e.Pointer == wrapper.Pointer) break;
+        }
+        return best;
+    }
+
     internal static string Ancestors(VisualElement e, int levels = 8)
     {
         var parts = new List<string>();

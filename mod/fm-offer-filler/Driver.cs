@@ -18,7 +18,8 @@ public class Driver : MonoBehaviour
     static string dumpedFor = "";
     static bool warnedNoMakeOffer;
 
-    static VisualElement panel, makeOffer;
+    static VisualElement panel, makeOffer, makeOfferLabel;
+    static bool loggedSize;
     static VisualElement holder;
     static Button button;
     static Label message;
@@ -104,6 +105,7 @@ public class Driver : MonoBehaviour
     {
         // Go OUTSIDE Make Offer and every clickable wrapper around it, so a click on our button can never
         // land on (or bubble into) FM's Make Offer.
+        makeOfferLabel = label;
         makeOffer = Ui.OutermostClickable(label);
         var row = makeOffer.parent;
         if (row == null) return;
@@ -157,7 +159,7 @@ public class Driver : MonoBehaviour
 
     static readonly System.Collections.Generic.List<object> Keep = new(); // callbacks kept alive
 
-    /// FM resets styles, so this runs on every re-check. Deliberately NOT FM's look: orange, with a big gap.
+    /// FM resets styles, so this runs on every re-check. FM's size (measured), but purple, with a big gap.
     static void Style()
     {
         try
@@ -169,22 +171,22 @@ public class Driver : MonoBehaviour
             holder.style.marginRight = new StyleLength(40f);
             holder.style.marginLeft = new StyleLength(8f);
 
-            var orange = new Color(0.95f, 0.55f, 0.1f);
-            button.style.backgroundColor = new StyleColor(orange);
-            button.style.color = new StyleColor(Color.black);
-            button.style.borderTopWidth = new StyleFloat(2f);
-            button.style.borderBottomWidth = new StyleFloat(2f);
-            button.style.borderLeftWidth = new StyleFloat(2f);
-            button.style.borderRightWidth = new StyleFloat(2f);
-            var dark = new StyleColor(new Color(0.3f, 0.15f, 0f));
-            button.style.borderTopColor = dark;
-            button.style.borderBottomColor = dark;
-            button.style.borderLeftColor = dark;
-            button.style.borderRightColor = dark;
-            button.style.paddingLeft = new StyleLength(12f);
-            button.style.paddingRight = new StyleLength(12f);
-            button.style.minHeight = new StyleLength(30f);
-            button.style.fontSize = new StyleLength(14f);
+            // Purple, so it never reads as FM's own Make Offer.
+            button.style.backgroundColor = new StyleColor(new Color(0.42f, 0.2f, 0.68f));
+            button.style.color = new StyleColor(Color.white);
+            var edge = new StyleColor(new Color(0.25f, 0.1f, 0.42f));
+            button.style.borderTopWidth = new StyleFloat(1f);
+            button.style.borderBottomWidth = new StyleFloat(1f);
+            button.style.borderLeftWidth = new StyleFloat(1f);
+            button.style.borderRightWidth = new StyleFloat(1f);
+            button.style.borderTopColor = edge;
+            button.style.borderBottomColor = edge;
+            button.style.borderLeftColor = edge;
+            button.style.borderRightColor = edge;
+            button.style.marginTop = new StyleLength(0f);
+            button.style.marginBottom = new StyleLength(0f);
+            button.style.unityTextAlign = new StyleEnum<TextAnchor>(TextAnchor.MiddleCenter);
+            SizeLikeMakeOffer();
 
             message.style.marginTop = new StyleLength(4f);
             message.style.fontSize = new StyleLength(12f);
@@ -194,6 +196,50 @@ public class Driver : MonoBehaviour
             message.style.overflow = new StyleEnum<Overflow>(Overflow.Hidden);
         }
         catch (Exception e) { Plugin.L.LogWarning($"Style: {e.Message}"); }
+    }
+
+    /// Same size as FM's Make Offer: height, padding and corner radius from its visible box (the
+    /// DataContainer...button inside the clickable wrapper), font size and weight from its label.
+    /// Measured from FM's resolved layout, so it follows FM's own styles; fallbacks until laid out.
+    static void SizeLikeMakeOffer()
+    {
+        var box = Ui.ButtonBox(makeOfferLabel, makeOffer) ?? makeOffer;
+        float h = 30f, pl = 12f, pr = 12f, pt = 0f, pb = 0f, radius = 4f, font = 14f;
+        var weight = FontStyle.Normal;
+        if (box != null)
+        {
+            var r = box.resolvedStyle;
+            var lh = box.layout.height;
+            if (lh > 4f && !float.IsNaN(lh)) h = lh;
+            if (!float.IsNaN(r.paddingLeft)) pl = Math.Max(r.paddingLeft, 8f);
+            if (!float.IsNaN(r.paddingRight)) pr = Math.Max(r.paddingRight, 8f);
+            if (!float.IsNaN(r.paddingTop)) pt = r.paddingTop;
+            if (!float.IsNaN(r.paddingBottom)) pb = r.paddingBottom;
+            if (!float.IsNaN(r.borderTopLeftRadius)) radius = r.borderTopLeftRadius;
+        }
+        if (makeOfferLabel != null)
+        {
+            var lr = makeOfferLabel.resolvedStyle;
+            if (lr.fontSize > 4f && !float.IsNaN(lr.fontSize)) font = lr.fontSize;
+            weight = lr.unityFontStyleAndWeight;
+        }
+        button.style.height = new StyleLength(h);
+        button.style.minHeight = new StyleLength(h);
+        button.style.paddingLeft = new StyleLength(pl);
+        button.style.paddingRight = new StyleLength(pr);
+        button.style.paddingTop = new StyleLength(pt);
+        button.style.paddingBottom = new StyleLength(pb);
+        button.style.borderTopLeftRadius = new StyleLength(radius);
+        button.style.borderTopRightRadius = new StyleLength(radius);
+        button.style.borderBottomLeftRadius = new StyleLength(radius);
+        button.style.borderBottomRightRadius = new StyleLength(radius);
+        button.style.fontSize = new StyleLength(font);
+        button.style.unityFontStyleAndWeight = new StyleEnum<FontStyle>(weight);
+        if (!loggedSize && box != null && box.layout.height > 4f)
+        {
+            loggedSize = true;
+            Plugin.L.LogInfo($"Sized like Make Offer ({Ui.Describe(box, false)}): height={h} padding={pl}/{pr}/{pt}/{pb} radius={radius} font={font} {weight}");
+        }
     }
 
     static void RemoveButton()

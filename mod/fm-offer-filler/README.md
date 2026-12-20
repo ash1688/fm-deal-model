@@ -36,7 +36,7 @@ The feature turns itself off after 3 errors, which covers frame steps and clicks
    FM uses for `ptvl`.
 2. **Frame step** (`Driver.Update`, never inside a hook): after `OpenChannels` fires for
    `TransferOfferEditSessionReference`, it finds the panel by climbing from "Current Offer" until it holds
-   "Base Details" and "Current Transfer Budget Cost". It logs the panel tree, then inserts its own orange block
+   "Base Details" and "Current Transfer Budget Cost". It logs the panel tree, then inserts its own purple block, sized from Make Offer's resolved height, padding and font,
    (button + message) **before and outside** FM's Make Offer widget. FM's Make Offer is a clickable
    `BindingExpect.speakto-widget-hover-cursor` wrapper, and the first build put our button inside it, so clicks
    submitted the offer. The plugin now climbs to the outermost clickable wrapper and inserts beside it, with a 40px
