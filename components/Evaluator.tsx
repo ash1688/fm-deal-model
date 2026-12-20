@@ -1,13 +1,18 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ToastStack, useToasts } from "./Toasts";
 import ShotSlot, { EMPTY_SLOT, SlotState, imagesFromClipboard, usePasteFocus } from "./ShotSlot";
 import { clauseDetail, money } from "@/lib/engine/format";
 import { totalCost } from "@/lib/engine/valuation";
+import { bidJson } from "@/lib/engine/bidJson";
 import { DealOffer, EMPTY_PLAYER, PlayerInput, ShotSection, Valuation, DealAdvice } from "@/lib/types";
 import { CA_COLUMN_LABEL, CaColumn } from "@/lib/engine/caModel";
+import { Pronouns, pronounsFor, SHE } from "@/lib/pronouns";
+
+/** She/he for the active save, so the men's save doesn't read "her". */
+const Who = createContext<Pronouns>(SHE);
 
 /** What /api/extract returns alongside a profile read. */
 type CaRead =
@@ -124,7 +129,7 @@ const GROUPS: { title: string; fields: FieldDef[] }[] = [
   {
     title: "Your plan",
     fields: [
-      { k: "intendedRole", label: "Role you'd give her", type: "select", options: [["starter", "1st choice starter"], ["rotation", "Rotation"], ["backup", "3rd choice backup"], ["cup", "Cup / dead rubbers"], ["youth", "Youth / loan out"]] },
+      { k: "intendedRole", label: "Role you'd give {them}", type: "select", options: [["starter", "1st choice starter"], ["rotation", "Rotation"], ["backup", "3rd choice backup"], ["cup", "Cup / dead rubbers"], ["youth", "Youth / loan out"]] },
       { k: "plan", label: "Plan", type: "select", options: [["keeper", "Keep (squad player)"], ["trading", "Trading asset"]] },
       { k: "notes", label: "Notes", type: "textarea" },
     ],
@@ -135,7 +140,8 @@ function sameName(a?: string | null, b?: string | null) {
   return (a || "").trim().toLowerCase() === (b || "").trim().toLowerCase();
 }
 
-export default function Evaluator({ initial, playerId: initialId }: { initial?: PlayerInput; playerId?: number }) {
+export default function Evaluator({ initial, playerId: initialId, activeSave }: { initial?: PlayerInput; playerId?: number; activeSave: string }) {
+  const who = pronounsFor(activeSave);
   const router = useRouter();
   const [player, setPlayer] = useState<PlayerInput>(initial ?? EMPTY_PLAYER);
   const [playerId, setPlayerId] = useState<number | undefined>(initialId);
@@ -271,7 +277,7 @@ export default function Evaluator({ initial, playerId: initialId }: { initial?: 
       push(
         "info",
         `CA estimate ${ca.estimate.ca} ±${ca.estimate.error} (${CA_COLUMN_LABEL[ca.estimate.column]}${ca.estimate.source === "learned" ? ", learned weights" : ""}${
-          ca.estimate.filled?.length ? `; ${ca.estimate.filled.length} hidden filled from his average` : ""
+          ca.estimate.filled?.length ? `; ${ca.estimate.filled.length} hidden filled from ${who.their} average` : ""
         })`,
       );
     else push("info", `No CA estimate – too many hidden attributes: ${ca.missing.slice(0, 4).join(", ")}${ca.missing.length > 4 ? "…" : ""}`);
@@ -404,6 +410,7 @@ export default function Evaluator({ initial, playerId: initialId }: { initial?: 
   const anyFiles = SECTIONS.some((s) => slots[s].files.length);
 
   return (
+    <Who.Provider value={who}>
     <div>
       <ToastStack toasts={toasts} dismiss={dismiss} />
       <div className="row" style={{ marginBottom: 12 }}>
@@ -479,25 +486,28 @@ export default function Evaluator({ initial, playerId: initialId }: { initial?: 
         </div>
 
         <div>
-          {!ev && <div className="panel muted">Enter a transfer value (or a club price hint) to price her.</div>}
+          {!ev && <div className="panel muted">Enter a transfer value (or a club price hint) to price {who.them}.</div>}
           {ev && <Results ev={ev} player={player} cur={cur} padder={padder} setPadder={setPadder} perApp={perApp} setPerApp={setPerApp} maxThresholds={maxThresholds} setMaxThresholds={setMaxThresholds} onLog={logBid} />}
         </div>
       </div>
     </div>
+    </Who.Provider>
   );
 }
 
 function Field({ def, value, onChange }: { def: FieldDef; value: unknown; onChange: (v: unknown) => void }) {
+  const who = useContext(Who);
+  const label = def.label.replace("{them}", who.them);
   if (def.type === "check")
     return (
       <div className="field check">
         <input id={def.k} type="checkbox" checked={!!value} onChange={(e) => onChange(e.target.checked)} />
-        <label htmlFor={def.k}>{def.label}</label>
+        <label htmlFor={def.k}>{label}</label>
       </div>
     );
   return (
     <div className={`field${def.type === "textarea" || ("wide" in def && def.wide) ? " wide" : ""}`}>
-      <label>{def.label}</label>
+      <label>{label}</label>
       {def.type === "select" ? (
         <select value={String(value ?? "")} onChange={(e) => onChange(e.target.value)}>
           {def.options.map(([v, l]) => (
@@ -543,6 +553,7 @@ function Results({
   setMaxThresholds: (b: boolean) => void;
   onLog: (offer: DealOffer | null, outcome: string, counter: string, notes: string, custom?: Record<string, number>, test?: boolean) => Promise<void>;
 }) {
+  const who = useContext(Who);
   const v = ev.valuation;
   const target = ev.deal.offers.find((o) => o.tier === "target");
   const cost = target ? totalCost(player, target.guaranteed) : null;
@@ -614,7 +625,7 @@ function Results({
           <label className="row small" title="Put the appearance and goal clauses at FM's max of 50, so they rarely pay out.">
             <input type="checkbox" checked={maxThresholds} onChange={(e) => setMaxThresholds(e.target.checked)} /> Max thresholds (50)
           </label>
-          <label className="row small" title="A small fee for each of her first league games. Small clubs ask for it on youngsters; untick it if they don't.">
+          <label className="row small" title={`A small fee for each of ${who.their} first league games. Small clubs ask for it on youngsters; untick it if they don't.`}>
             <input type="checkbox" checked={perApp} onChange={(e) => setPerApp(e.target.checked)} /> Per-appearance fee
           </label>
           <label className="row small">
@@ -623,7 +634,7 @@ function Results({
         </div>
         <div className="grid cols-3">
           {ev.deal.offers.map((o) => (
-            <OfferCard key={o.tier} o={o} cur={cur} onLog={onLog} />
+            <OfferCard key={o.tier} o={o} cur={cur} player={player} onLog={onLog} />
           ))}
         </div>
         <ul className="notes" style={{ marginTop: 12 }}>
@@ -641,13 +652,44 @@ function Results({
 function OfferCard({
   o,
   cur,
+  player,
   onLog,
 }: {
   o: DealOffer;
   cur: string;
+  player: PlayerInput;
   onLog: (offer: DealOffer, outcome: string, counter: string, notes: string, custom?: undefined, test?: boolean) => Promise<void>;
 }) {
   const [open, setOpen] = useState(false);
+  const [copied, setCopied] = useState("");
+  // For the FM plugin's "Use tool's bid" button: it reads this JSON from the clipboard and fills the offer.
+  // Copies synchronously inside the click (hidden textarea + execCommand), which Firefox always allows;
+  // navigator.clipboard is only the fallback. Each click gets a fresh, timed message so a dud click shows.
+  const copyBid = () => {
+    const text = JSON.stringify(bidJson(o, player));
+    const at = new Date().toLocaleTimeString();
+    const done = `Copied ${money(o.upfront, cur)} bid at ${at} – press Use tool's bid in FM`;
+    let ok = false;
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      ok = document.execCommand("copy");
+      ta.remove();
+    } catch {
+      ok = false;
+    }
+    if (ok) return setCopied(done);
+    if (!navigator.clipboard) return setCopied(`Copy failed at ${at} – the browser blocked the clipboard`);
+    navigator.clipboard.writeText(text).then(
+      () => setCopied(done),
+      (e: Error) => setCopied(`Copy failed at ${at}: ${e.message}`),
+    );
+  };
   return (
     <div className={`offer ${o.tier}`}>
       <div className="tier">{o.tier === "max" ? "Max (walk away)" : o.tier}</div>
@@ -678,6 +720,10 @@ function OfferCard({
         <span>{o.sellOnPct}%</span>
       </div>
       <div className="muted small">Model thinks AI credits this as {money(o.perceived, cur)}</div>
+      <button className="small" onClick={copyBid} title="Copy this bid as JSON for the FM plugin">
+        Copy bid
+      </button>
+      {copied && <div className="muted small">{copied}</div>}
       {!open ? (
         <button className="small" onClick={() => setOpen(true)}>
           Log this bid

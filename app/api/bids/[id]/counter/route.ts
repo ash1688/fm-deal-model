@@ -2,6 +2,8 @@ import { getBid, saveCounter } from "@/lib/db";
 import { parseSnapshot } from "@/lib/engine/calibration";
 import { adviseCounter } from "@/lib/engine/deal";
 import { fail, ok } from "@/lib/http";
+import { pronounsFor } from "@/lib/pronouns";
+import { getActiveSave } from "@/lib/saves";
 import { normaliseCounter } from "@/lib/types";
 
 /**
@@ -20,7 +22,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     const counter = normaliseCounter(b.counter || {});
     if (counter.upfront + counter.instalments + counter.addons <= 0) throw new Error("Enter at least the fee from their counter.");
     const prev = { upfront: bid.upfront, instalments: bid.instalments, addons: bid.addons, sellOnPct: bid.sell_on_pct, offer: snap.offer };
-    const advice = adviseCounter(counter, snap, prev);
+    const advice = adviseCounter(counter, snap, prev, pronounsFor(getActiveSave()));
     if (b.save) saveCounter(bid.id, counter, advice.headline, advice.perceived, b.accepted === true);
     return ok({ counter, advice });
   } catch (e) {

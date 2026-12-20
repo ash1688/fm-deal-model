@@ -301,8 +301,8 @@ function ArmPanel({
             <ShotCapture
               id={dofBox}
               section="dof"
-              title="His suggestion"
-              hint="Snip the offer screen with Hudson's bubbles and press Ctrl+V. It fills the fields below."
+              title="Your DOF's suggestion"
+              hint="Snip the offer screen with your DOF's bubbles and press Ctrl+V. It fills the fields below."
               onRead={(d) => {
                 const s = d as { opening?: number | null; ceiling?: number | null; clauses?: string } & TrialBid;
                 if (s.opening) setOpening(money(s.opening, cur).replace(cur, ""));
@@ -316,7 +316,7 @@ function ArmPanel({
           {arm === "dof" && (
             <div className="fields">
               <div className="field">
-                <label>His opening figure ({cur})</label>
+                <label>Their opening figure ({cur})</label>
                 <input inputMode="decimal" placeholder="e.g. 1M" value={opening} onChange={(e) => setOpening(e.target.value)} />
               </div>
               <div className="field">
@@ -324,14 +324,14 @@ function ArmPanel({
                 <input inputMode="decimal" placeholder="e.g. 1.1M" value={ceiling} onChange={(e) => setCeiling(e.target.value)} />
               </div>
               <div className="field wide">
-                <label>His clauses, as worded</label>
+                <label>Their clauses, as worded</label>
                 <input placeholder="e.g. 180K after 20 league appearances" value={clauses} onChange={(e) => setClauses(e.target.value)} />
               </div>
             </div>
           )}
           <div className="small muted" style={{ marginTop: 8 }}>
             {arm === "dof"
-              ? "The bid you sent on his advice (Use Hudson's Suggestion). Filled from the paste, or type it:"
+              ? "The bid you sent on your DOF's advice (the Use … Suggestion button). Filled from the paste, or type it:"
               : "The bid you sent. Prefilled from the frozen offer, change it only if FM made you."}
           </div>
           {bidFields(bid, setBid)}
@@ -424,7 +424,7 @@ function ArmOutcome({ result, cur }: { result: ArmResult; cur: string }) {
     <div className="arm-outcome small">
       {a.opening ? (
         <div className="muted">
-          He said open at {money(a.opening, cur)}
+          DOF said open at {money(a.opening, cur)}
           {a.ceiling ? `, don't go above ${money(a.ceiling, cur)}` : ""}
           {a.clauses ? ` · ${a.clauses}` : ""}
         </div>
@@ -453,13 +453,16 @@ export function Summary({ blocks, cur }: { blocks: SummaryBlock[]; cur: string }
   if (!s.pairs) return null;
   const pct = (n: number, d: number) => (d ? `${Math.round((n / d) * 100)}%` : "–");
 
+  // Each figure says which way it went: green = the model paid less than the DOF, red = more.
+  const vsWord = (amount: number, text: string) => (amount < 0 ? `${text} cheaper` : amount > 0 ? `${text} dearer` : "Same");
+  const vsTone = (amount: number) => (amount < 0 ? "good" : amount > 0 ? "bad" : "");
   const savingRow = (label: string, sv: { n: number; median: number; total: number; pct: number | null }) => (
     <tr key={label}>
       <td>{label}</td>
       <td className="num">{sv.n}</td>
-      <td className={`num ${sv.median < 0 ? "good" : sv.median > 0 ? "bad" : ""}`}>{sv.n ? money(-sv.median, cur) : "–"}</td>
-      <td className={`num ${sv.total < 0 ? "good" : sv.total > 0 ? "bad" : ""}`}>{sv.n ? money(-sv.total, cur) : "–"}</td>
-      <td className="num">{sv.pct !== null && sv.n ? `${Math.round(-sv.pct * 100)}%` : "–"}</td>
+      <td className={`num ${vsTone(sv.median)}`}>{sv.n ? vsWord(sv.median, money(Math.abs(sv.median), cur)) : "–"}</td>
+      <td className={`num ${vsTone(sv.total)}`}>{sv.n ? vsWord(sv.total, money(Math.abs(sv.total), cur)) : "–"}</td>
+      <td className={`num ${sv.pct !== null ? vsTone(sv.pct) : ""}`}>{sv.pct !== null && sv.n ? vsWord(sv.pct, `${Math.round(Math.abs(sv.pct) * 100)}%`) : "–"}</td>
     </tr>
   );
 
@@ -532,11 +535,11 @@ export function Summary({ blocks, cur }: { blocks: SummaryBlock[]; cur: string }
           <table>
             <thead>
               <tr>
-                <th>Model saving, players both closed</th>
+                <th>Model vs DOF, players both closed</th>
                 <th className="num">Pairs</th>
                 <th className="num">Median</th>
                 <th className="num">Total</th>
-                <th className="num">vs DOF</th>
+                <th className="num">Overall</th>
               </tr>
             </thead>
             <tbody>
@@ -552,11 +555,11 @@ export function Summary({ blocks, cur }: { blocks: SummaryBlock[]; cur: string }
           {s.dofOpening.n > 0 && (
             <div className="small muted" style={{ marginTop: 4 }}>
               DOF&apos;s opening figure sat above the model&apos;s max {s.dofOpening.aboveMax}×, inside its bands {s.dofOpening.inBand}×, below its opening{" "}
-              {s.dofOpening.belowOpening}×{s.ceilingVsMax !== null ? ` · his ceiling was ${Math.round(s.ceilingVsMax * 100)}% of the model's walk-away (median)` : ""}.
+              {s.dofOpening.belowOpening}×{s.ceilingVsMax !== null ? ` · the DOF's ceiling was ${Math.round(s.ceilingVsMax * 100)}% of the model's walk-away (median)` : ""}.
             </div>
           )}
           <div className="small muted" style={{ marginTop: 4 }}>
-            Negative savings are shown as a cost. Guaranteed cash is the fair comparison; perceived uses the model&apos;s own add-on and instalment credits.
+            Green = the model paid less than the DOF, red = the model paid more. Guaranteed cash (up front + instalments) is the fair comparison. Headline adds every add-on at face value; perceived counts add-ons the way the model credits them.
           </div>
         </div>
       </div>

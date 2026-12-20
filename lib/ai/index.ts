@@ -58,7 +58,7 @@ export interface DofSuggestion extends CounterOffer {
   opening: number | null;
   ceiling: number | null;
   clauses: string;
-  /** Read from his advice bubbles, or from the offer form when the bubbles report a result instead. */
+  /** Read from the DOF's advice bubbles, or from the offer form when the bubbles report a result instead. */
   source: "advice" | "form" | null;
 }
 

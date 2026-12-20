@@ -98,7 +98,7 @@ Workflow:
 4. Call save_player with the combined fields. To add a later screen to an existing player, pass their id – fields merge, nothing is wiped.
 5. Call evaluate_player for the valuation and the opening / target / max offers. Report figures exactly as returned; the app has already rounded them to FM's own steps.
 
-Money is in the save's currency (usually £). The app is built for a women's save first, so it says "her". list_saves shows which save is active.`,
+Money is in the save's currency (usually £). The app says "she/her" in the women's save and "he/him" in the men's save. list_saves shows which save is active.`,
   },
 );
 

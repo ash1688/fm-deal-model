@@ -297,9 +297,11 @@ export const DEFAULT_MODEL: ModelConfig = {
   finances: { rich: 1.15, secure: 1.05, okay: 1.0, insecure: 0.9, in_debt: 0.75 },
   contract: [
     { maxMonths: 6, mult: 0.35 },
-    { maxMonths: 12, mult: 0.65 },
-    { maxMonths: 18, mult: 0.85 },
-    { maxMonths: 24, mult: 0.95 },
+    // No cut from 7 to 24 months: in the DOF test (Nov 2026) clubs took nothing off for 11 months
+    // left. At x0.65 all six such players were countered above the walk-away.
+    { maxMonths: 12, mult: 1.0 },
+    { maxMonths: 18, mult: 1.0 },
+    { maxMonths: 24, mult: 1.0 },
     { maxMonths: 36, mult: 1.0 },
     { maxMonths: 999, mult: 1.1 },
   ],
@@ -477,10 +479,10 @@ export interface TrialArm {
   bid: TrialBid | null;
   outcome: TrialOutcome | null;
   counter: TrialBid | null;
-  /** DOF only: the opening fee he suggested and the "don't go above" ceiling. */
+  /** DOF only: the opening fee the DOF suggested and the "don't go above" ceiling. */
   opening: number | null;
   ceiling: number | null;
-  /** DOF only: his clauses as he worded them, for the record. */
+  /** DOF only: their clauses as the DOF worded them, for the record. */
   clauses: string;
   notes: string;
   /** Model only: the test bid this arm logged in the bid log. */

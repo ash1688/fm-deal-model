@@ -25,7 +25,7 @@ const pkg = (b: TrialBid, cur: string) =>
     .filter(Boolean)
     .join(" · ");
 
-/** The DOF evaluate page: record Hudson's suggested bid on a player and the club's answer. Never touches the bid log. */
+/** The DOF evaluate page: record your DOF's suggested bid on a player and the club's answer. Never touches the bid log. */
 export default function DofBidBoard({ players, dofBids, cur, initialPlayer }: { players: PlayerPick[]; dofBids: DofBidRecord[]; cur: string; initialPlayer: string }) {
   const [pick, setPick] = useState(initialPlayer);
   const done = new Map(dofBids.filter((d) => d.player_id).map((d) => [d.player_id!, d]));
@@ -63,7 +63,7 @@ export default function DofBidBoard({ players, dofBids, cur, initialPlayer }: { 
             <thead>
               <tr>
                 <th>Player</th>
-                <th>He suggested</th>
+                <th>DOF suggested</th>
                 <th>Sent</th>
                 <th>Answer</th>
                 <th>Closed at</th>
@@ -184,8 +184,8 @@ function DofBidForm({ playerId, existing, cur, onSaved }: { playerId: number; ex
       <ShotCapture
         id={dofBox}
         section="dof"
-        title="His suggestion"
-        hint="Snip the offer screen with Hudson's bubbles and press Ctrl+V. It fills the fields below."
+        title="Your DOF's suggestion"
+        hint="Snip the offer screen with your DOF's bubbles and press Ctrl+V. It fills the fields below."
         onRead={(d) => {
           const s = d as { opening?: number | null; ceiling?: number | null; clauses?: string } & TrialBid;
           if (s.opening) setOpening(m(s.opening));
@@ -197,7 +197,7 @@ function DofBidForm({ playerId, existing, cur, onSaved }: { playerId: number; ex
       />
       <div className="fields" style={{ marginTop: 8 }}>
         <div className="field">
-          <label>His opening figure ({cur})</label>
+          <label>Their opening figure ({cur})</label>
           <input inputMode="decimal" placeholder="e.g. 1M" value={opening} onChange={(e) => setOpening(e.target.value)} />
         </div>
         <div className="field">
@@ -205,12 +205,12 @@ function DofBidForm({ playerId, existing, cur, onSaved }: { playerId: number; ex
           <input inputMode="decimal" placeholder="e.g. 1.1M" value={ceiling} onChange={(e) => setCeiling(e.target.value)} />
         </div>
         <div className="field wide">
-          <label>His clauses, as worded</label>
+          <label>Their clauses, as worded</label>
           <input placeholder="e.g. 180K after 20 league appearances" value={clauses} onChange={(e) => setClauses(e.target.value)} />
         </div>
       </div>
       <div className="small muted" style={{ marginTop: 8 }}>
-        The bid you sent on his advice (Use Hudson&apos;s Suggestion). Filled from the paste, or type it:
+        The bid you sent on your DOF&apos;s advice (the Use … Suggestion button). Filled from the paste, or type it:
       </div>
       {bidFields(bid, setBid)}
 
