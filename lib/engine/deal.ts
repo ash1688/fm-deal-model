@@ -1,5 +1,6 @@
 import { Assumptions, BidSnapshot, Clause, ClauseKind, CounterAdvice, CounterOffer, DealAdvice, DealOffer, PlayerInput, Valuation } from "../types";
 import { money, nice } from "./format";
+import { Pronouns, SHE } from "../pronouns";
 
 export interface DealOptions {
   includePadder: boolean; // unreachable kicker to inflate the headline figure
@@ -242,7 +243,7 @@ function buildOffer(
   };
 }
 
-export function adviseDeal(p: PlayerInput, v: Valuation, a: Assumptions, opts: DealOptions): DealAdvice {
+export function adviseDeal(p: PlayerInput, v: Valuation, a: Assumptions, opts: DealOptions, who: Pronouns = SHE): DealAdvice {
   const notes: string[] = [];
   const clauseTrigger = p.releaseClause !== null && p.releaseClause > 0 && p.releaseClause <= v.walkAway;
 
@@ -257,15 +258,15 @@ export function adviseDeal(p: PlayerInput, v: Valuation, a: Assumptions, opts: D
     notes.unshift(`Loan option to buy at ${money(p.loanOptionFee, a.currency)} caps the deal – the max offer is the option fee.`);
   if (p.plan === "trading")
     notes.push("Trading asset: no sell-on offered. If they insist, concede bigger add-ons before any sell-on – it comes straight out of your profit.");
-  else notes.push("Squad player: 15% sell-on is cheap – it only costs you if you sell her for a profit.");
+  else notes.push(`Squad player: 15% sell-on is cheap – it only costs you if you sell ${who.them} for a profit.`);
   if (p.clubFinances === "in_debt" || p.clubFinances === "insecure")
     notes.push("Selling club is short of money – cash up front carries extra weight, so the structure leans on it.");
   if (cannotBeCapped(p))
-    notes.push("Real German player: FM can't call them up (licensing), so there's no international appearances clause. Tick Regen if she's a newgen.");
+    notes.push(`Real German player: FM can't call them up (licensing), so there's no international appearances clause. Tick Regen if ${who.they}'s a newgen.`);
   if (p.positionGroup === "DEF" || p.positionGroup === "GK")
     notes.push("No clean-sheet clause exists, so performance money sits on appearances and caps.");
   if (p.intendedRole === "backup" || p.intendedRole === "cup" || p.intendedRole === "youth")
-    notes.push("Appearance threshold is set above what her role will give her – mostly headline money.");
+    notes.push(`Appearance threshold is set above what ${who.their} role will give ${who.them} – mostly headline money.`);
   if (opts.maxThresholds)
     notes.push("Appearance and goal clauses are at FM's max of 50, so they either never trigger or take two seasons or more to hit.");
   if (opts.includePadder) notes.push("Padder clause inflates the headline figure only – the model credits it at zero.");
@@ -349,7 +350,7 @@ export function replyOffer(prev: PreviousBid, target: number, p: PlayerInput, v:
  * Under target: take it. Between target and walk-away: meet halfway.
  * Over walk-away: one last bid at the max, then walk.
  */
-export function adviseCounter(counter: CounterOffer, snap: BidSnapshot, prev: PreviousBid): CounterAdvice {
+export function adviseCounter(counter: CounterOffer, snap: BidSnapshot, prev: PreviousBid, who: Pronouns = SHE): CounterAdvice {
   const { valuation: v, assumptions: a, player: p } = snap;
   const ourPerceived = perceivedValue(prev, a, v.expected);
   const cur = a.currency;
@@ -406,7 +407,7 @@ export function adviseCounter(counter: CounterOffer, snap: BidSnapshot, prev: Pr
     perceived,
     vsTarget,
     verdict: "walk",
-    summary: `${worth}, above your walk-away of ${money(v.walkAway, cur)}, and you've already bid close to it. Walk away, or re-check the valuation if you rate her higher than the model does.`,
+    summary: `${worth}, above your walk-away of ${money(v.walkAway, cur)}, and you've already bid close to it. Walk away, or re-check the valuation if you rate ${who.them} higher than the model does.`,
     next: null,
   };
 }

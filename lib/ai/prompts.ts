@@ -74,24 +74,24 @@ If the screen shows the original bid and the counter side by side, read ONLY the
 
 export const DOF_PROMPT = `This is Football Manager's TRANSFER OFFER screen with the DIRECTOR OF FOOTBALL'S speech bubbles beside it.
 
-If his bubbles give ADVICE on what to bid, read the advice, not the offer form. Wordings vary, e.g.:
+If the DOF's bubbles give ADVICE on what to bid, read the advice, not the offer form. Wordings vary, e.g.:
 - opening/ceiling: "£1M seems like a reasonable opening offer, but don't go above £1.1M"; "I'd open with £185K but keep it under £230K"; "I don't think we should go above £60M, maybe open up with an offer of £54M"
 - first approach: "My first approach would consist of £700K up front then £165K in installments"; "My starting point would be £48.5M up front, followed by £13.5M in installments"; "To begin with, I'd propose £95K up front, forget about installments"
 - clauses: "In terms of clauses, I'd recommend: / I'd suggest including these clauses: / For clauses, I'd recommend the following:" then a list such as "£180K after 20 league appearances", "£1.1K per league appearance up to 10 games" (-> 11000), "20% of profit from next sale clause" (-> sellOnPct 20)
 
-If his bubbles DON'T give that advice (they report a result instead, e.g. "Our offer has been accepted", "These latest demands would mean…", "There's no deal to be done"), read the OFFER FORM instead: that is the bid on the screen.
+If the DOF's bubbles DON'T give that advice (they report a result instead, e.g. "Our offer has been accepted", "These latest demands would mean…", "There's no deal to be done"), read the OFFER FORM instead: that is the bid on the screen.
 
 ${OFFER_ROWS}
 
 Return:
 {
   "source": "advice"|"form",          // which one you read the bid from
-  "opening": number|null,             // the opening figure he suggests (advice only)
+  "opening": number|null,             // the opening figure the DOF suggests (advice only)
   "ceiling": number|null,             // the "don't go above / keep it under" figure (advice only)
   "upfront": number|null,             // fee up front
   "instalments": number|null,         // TOTAL in instalments
   "instalmentMonths": number|null,    // total months the instalments run over, if shown
   "addons": [ { "label": string, "amount": number } ],   // each clause with its total fee
   "sellOnPct": number|null,           // sell-on percentage
-  "clauses": string|null              // the clauses in his words (or as the form lists them), one line
+  "clauses": string|null              // the clauses in the DOF's words (or as the form lists them), one line
 }`;

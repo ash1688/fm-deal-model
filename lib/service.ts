@@ -3,6 +3,8 @@ import { leagueCalibration } from "./engine/calibration";
 import { adviseDeal, DealOptions } from "./engine/deal";
 import { assumptionsFor } from "./engine/sellOn";
 import { valuePlayer } from "./engine/valuation";
+import { pronounsFor } from "./pronouns";
+import { getActiveSave } from "./saves";
 import { Assumptions, DealAdvice, PlayerInput, Valuation } from "./types";
 
 export interface Evaluation {
@@ -26,8 +28,9 @@ export function evaluate(
   const cfg = getModelConfig();
   const a = getAssumptions();
   const cal = leagueCalibration(p.league, listBids(undefined, scope), cfg);
-  const valuation = valuePlayer(p, cfg, cal);
+  const who = pronounsFor(getActiveSave());
+  const valuation = valuePlayer(p, cfg, cal, who);
   const priced = assumptionsFor(p, a, valuation.expected);
-  const deal = adviseDeal(p, valuation, priced, opts);
+  const deal = adviseDeal(p, valuation, priced, opts, who);
   return { valuation, deal, currency: a.currency, assumptions: priced };
 }

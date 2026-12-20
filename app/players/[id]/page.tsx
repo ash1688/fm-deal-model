@@ -3,6 +3,7 @@ import Evaluator from "@/components/Evaluator";
 import BidTable from "@/components/BidTable";
 import DeletePlayer from "@/components/DeletePlayer";
 import { getPlayer, listBids } from "@/lib/db";
+import { getActiveSave } from "@/lib/saves";
 
 export const dynamic = "force-dynamic";
 
@@ -25,7 +26,7 @@ export default async function PlayerPage({ params }: { params: Promise<{ id: str
         <h2>Bids on this player</h2>
         <BidTable bids={bids} showPlayer={false} />
       </div>
-      <Evaluator initial={p.data} playerId={p.id} />
+      <Evaluator initial={p.data} playerId={p.id} activeSave={getActiveSave()} />
     </>
   );
 }

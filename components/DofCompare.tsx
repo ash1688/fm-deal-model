@@ -177,7 +177,7 @@ function PlayerResult({ row: r, cur }: { row: CompareRow; cur: string }) {
           <div className="arm-outcome small">
             {r.dof.opening ? (
               <div className="muted">
-                He said open at {money(r.dof.opening, cur)}
+                DOF said open at {money(r.dof.opening, cur)}
                 {r.dof.ceiling ? `, don't go above ${money(r.dof.ceiling, cur)}` : ""}
                 {r.dof.clauses ? ` · ${r.dof.clauses}` : ""}
               </div>

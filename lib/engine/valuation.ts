@@ -9,6 +9,7 @@ export function totalCost(p: PlayerInput, fee: number): { total: number; wages: 
   return { total: fee + wages + (p.agentFee ?? 0), wages, years };
 }
 import { money, round2 } from "./format";
+import { Pronouns, SHE } from "../pronouns";
 
 export interface CalibrationResult {
   multiplier: number;
@@ -57,7 +58,7 @@ export function rawAsking(p: PlayerInput, cfg: ModelConfig): { raw: number; base
   return { raw, base, factors };
 }
 
-export function valuePlayer(p: PlayerInput, cfg: ModelConfig, cal: CalibrationResult): Valuation {
+export function valuePlayer(p: PlayerInput, cfg: ModelConfig, cal: CalibrationResult, who: Pronouns = SHE): Valuation {
   const { raw, base, factors } = rawAsking(p, cfg);
   const flags: string[] = [];
   const modelled = raw * cal.multiplier;
@@ -70,7 +71,7 @@ export function valuePlayer(p: PlayerInput, cfg: ModelConfig, cal: CalibrationRe
       `Club price hint used as the anchor (${Math.round(cfg.hintWeight * 100)}% weight). The hint is ${gap >= 0 ? gap + "% above" : -gap + "% below"} the model on its own.`,
     );
   } else if (hint) {
-    flags.push("Priced from the club's hint alone – add her FM value so the model can check it.");
+    flags.push(`Priced from the club's hint alone – add ${who.their} FM value so the model can check it.`);
   }
 
   // Uncertainty widens as scout knowledge drops (masked attributes, fuzzy value).
@@ -120,15 +121,15 @@ export function valuePlayer(p: PlayerInput, cfg: ModelConfig, cal: CalibrationRe
   bandHigh = Math.min(bandHigh, Math.max(walkAway, expected));
 
   if (p.contractMonthsLeft !== null && p.contractMonthsLeft <= 6)
-    flags.push("6 months or less left – a pre-contract from a foreign club may get her for free.");
-  if (p.interest === "no") flags.push("Agent says she isn't interested – a bid may be accepted but she'll likely refuse terms.");
+    flags.push(`6 months or less left – a pre-contract from a foreign club may get ${who.them} for free.`);
+  if (p.interest === "no") flags.push(`Agent says ${who.they} isn't interested – a bid may be accepted but ${who.they}'ll likely refuse terms.`);
   if (p.interest === "maybe") flags.push("Agent is lukewarm – expect to pay up on wages or playing time.");
   if (p.homegrown && /club|nation|association/i.test(p.homegrown)) flags.push(`Homegrown status: ${p.homegrown}.`);
   if (p.workPermit === "needs") flags.push("Needs a work permit – check eligibility before bidding.");
   if (p.workRate !== null && p.workRate < 13 && p.plan === "keeper")
     flags.push(`Work Rate ${p.workRate} – below the Gegenpress floor for a squad player.`);
   if (p.age !== null && p.age >= 22 && p.intendedRole === "youth")
-    flags.push("22+ and pencilled in as youth – past the age she's likely to break through.");
+    flags.push(`22+ and pencilled in as youth – past the age ${who.they}'s likely to break through.`);
 
   return {
     baseValue: base,

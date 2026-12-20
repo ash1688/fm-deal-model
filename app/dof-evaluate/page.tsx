@@ -12,7 +12,7 @@ export default async function DofEvaluatePage({ searchParams }: { searchParams: 
       <h1>DOF evaluate</h1>
       <div className="panel">
         <p className="muted small" style={{ margin: 0 }}>
-          Record the Director of Football&apos;s suggested bid on a saved player and the club&apos;s answer. Save the game, send his
+          Record the Director of Football&apos;s suggested bid on a saved player and the club&apos;s answer. Save the game, send their
           suggestion, note what they said, then reload and bid the model&apos;s way from <Link href="/">Evaluate</Link> as normal. DOF bids are
           kept on their own: they never go in the bid log, so they can&apos;t move calibration, Insights or the model&apos;s prices. The{" "}
           <Link href="/dof-test">DOF test</Link> page puts the two side by side.
