@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AISettings, Assumptions, ModelConfig } from "@/lib/types";
 
@@ -10,6 +11,7 @@ type SettingsData = {
   defaults: { assumptions: Assumptions; model: ModelConfig };
   keys: { anthropic: boolean; openaiCompat: boolean };
   steam: { configured: string; folders: string[]; detected: string[]; windows: string[] };
+  prefs: { testPages: boolean };
 };
 
 const PRESETS: { label: string; ai: AISettings }[] = [
@@ -20,6 +22,7 @@ const PRESETS: { label: string; ai: AISettings }[] = [
 ];
 
 export default function SettingsPage() {
+  const router = useRouter();
   const [s, setS] = useState<SettingsData | null>(null);
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
@@ -75,6 +78,26 @@ export default function SettingsPage() {
       <h1>Settings</h1>
       {err && <div className="err-box">{err}</div>}
       {msg && <div className="ok-box">{msg}</div>}
+
+      <div className="panel">
+        <h2>Test pages</h2>
+        <label className="row">
+          <input
+            type="checkbox"
+            checked={s.prefs.testPages}
+            onChange={async (e) => {
+              const testPages = e.target.checked;
+              setS({ ...s, prefs: { testPages } });
+              if (await save({ prefs: { testPages } })) router.refresh();
+            }}
+          />{" "}
+          Show test pages (DOF evaluate, DOF test, Clause test)
+        </label>
+        <p className="muted small">
+          For running experiments like the DOF vs Deal Maker tests. Off by default; switching off only hides them, nothing recorded on them is
+          deleted.
+        </p>
+      </div>
 
       <div className="panel">
         <h2>AI provider</h2>

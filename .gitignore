@@ -7,3 +7,4 @@ data/active-save.json
 data/steam-shots.json
 tsconfig.tsbuildinfo
 .claude/settings.local.json
+data/app-prefs.json
