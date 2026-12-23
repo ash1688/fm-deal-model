@@ -117,9 +117,41 @@ export function nameKey(s: string | null | undefined): string {
     .trim();
 }
 
+/** "P. Kalulu" (or "P Kalulu", "J.P. Mateta") split into its initial and surname; null for a full name. */
+function shortName(name: string): { initial: string; surname: string } | null {
+  const m = nameKey(name).match(/^(\p{L})(?:\.(?:\s?\p{L}\.)*\s?|\s)(\p{L}{2}.*)$/u);
+  return m ? { initial: m[1], surname: m[2] } : null;
+}
+
+/** FM shortens names on the career and eligibility screens: does `short` ("P. Kalulu") fit `full` ("Pierre Kalulu")? */
+export function shortNameFits(short: string, full: string): boolean {
+  const s = shortName(short);
+  if (!s || shortName(full)) return false;
+  const f = nameKey(full);
+  return f.startsWith(s.initial) && f.endsWith(` ${s.surname}`);
+}
+
+function sameClub(a: string | null, b: string | null): boolean {
+  const x = nameKey(a);
+  return !!x && x === nameKey(b);
+}
+
+/**
+ * The saved player a shot belongs to. A shortened name only counts as the full one at the same club,
+ * and only when a single player fits; two possible players is no match rather than a guess.
+ */
 function findPlayer(name: string, club: string | null) {
   const key = nameKey(name);
-  const hits = listPlayers().filter((p) => nameKey(p.name) === key);
+  const players = listPlayers();
+  const atClub = players.filter((p) => sameClub(p.data.club, club));
+  // Full name first, so a leftover "P. Kalulu" record doesn't keep taking Pierre Kalulu's shots.
+  const full = atClub.filter((p) => shortNameFits(name, p.name));
+  if (full.length === 1) return full[0];
+  const hits = players.filter((p) => nameKey(p.name) === key);
+  if (!hits.length) {
+    const short = atClub.filter((p) => shortNameFits(p.name, name));
+    return short.length === 1 ? short[0] : null;
+  }
   if (hits.length <= 1) return hits[0] ?? null;
   return hits.find((p) => club && nameKey(p.data.club) === nameKey(club)) ?? hits[0];
 }
@@ -237,7 +269,14 @@ export async function ingestShot(image: ImageInput): Promise<IngestResult> {
     return result({ status: "added", reason: `New player added from the ${screen} screen.${switched}`, screen, playerId: id, name, filled });
   }
 
-  const { next, filled, differs } = mergeBlanks(existing.data, fields);
+  // The two forms of one name are not a disagreement, and the full one is the one to keep.
+  const { name: _, ...rest } = fields;
+  const { next, filled, differs } = mergeBlanks(existing.data, shortNameFits(name, existing.name) ? rest : fields);
+  if (shortNameFits(existing.name, name)) {
+    next.name = name;
+    filled.push("name");
+    if (differs.includes("name")) differs.splice(differs.indexOf("name"), 1);
+  }
   if (!filled.length) {
     remember(hash, existing.id, screen);
     return result({
@@ -256,7 +295,7 @@ export async function ingestShot(image: ImageInput): Promise<IngestResult> {
     reason: `Filled ${filled.length} blank field${filled.length === 1 ? "" : "s"} from the ${screen} screen.${switched}`,
     screen,
     playerId: existing.id,
-    name: existing.name,
+    name: next.name,
     filled,
     differs,
   });
